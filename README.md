@@ -23,6 +23,11 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   `outputs/cohort/` (git-ignored; ~0.5 GB, plus ~1.8 GB spike cache in `outputs/cache/`).
   Runs at low priority, 4 workers, a fresh process per probe; ~22 min.
 - `notebooks/cohort_population_ccg.ipynb`: animal-level results, duration-matched control, summary.
+- `scripts/cohort_pair_ccg.py`: every cortex x hippocampus neuron pair on the same 78 probes
+  (146,501 pairs), jitter 25 and 200 ms, full-data CCGs (+-100 ms) and odd/even-half weights;
+  writes `outputs/pairs/` (git-ignored, ~0.6 GB). Low priority, 4 workers; ~46 min.
+- `notebooks/cohort_pair_ccg.ipynb`: pair-level results, reliable pair-to-pair spread, cross-state
+  pair correspondence, summary.
 - `checks/test_jitter_ccg.py`: our estimator against the upstream code on synthetic spikes.
   Run: `python -I checks/test_jitter_ccg.py upstream/modular_network/code`
 - `checks/upstream_ccg_selftest.py`: synthetic-spike test of the upstream CCG code as published.

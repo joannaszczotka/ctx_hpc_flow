@@ -79,3 +79,16 @@ for s in range(0, n_rep, 17):
     acc.add(A[None, s:s + 17], B[None, s:s + 17])
 assert np.allclose(acc.result()["ccg"], res["ccg"])
 print("4 chunked accumulation == one shot: OK")
+
+# (5) multi-window, lag-cropped accumulator == one-shot estimator, per jitter window
+from flowccg.jitter_ccg import MultiCCGAccumulator
+A2 = np.stack([A, B]); B2 = np.stack([B, A, A])
+macc = MultiCCGAccumulator(A2.mean(1), B2.mean(1), Ls=(25, 100), keep=60)
+for s in range(0, n_rep, 23):
+    macc.add(A2[:, s:s + 23], B2[:, s:s + 23])
+mres = macc.result()
+for L in (25, 100):
+    ref = jitter_corrected_ccg(A2, B2, L)
+    keep = np.abs(ref["lag_bins"]) <= 60
+    assert np.allclose(mres[L], ref["ccg"][..., keep], equal_nan=True), L
+print("5 multi-window cropped accumulator == one-shot, L = 25 and 100: OK")

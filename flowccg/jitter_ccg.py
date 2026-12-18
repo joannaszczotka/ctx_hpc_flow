@@ -129,3 +129,63 @@ def directed_weight(ccg, lag_bins, win=13):
     pos = (lag_bins >= 1) & (lag_bins <= win)
     neg = (lag_bins <= -1) & (lag_bins >= -win)
     return ccg[..., pos].sum(axis=-1) - ccg[..., neg].sum(axis=-1)
+
+
+def _expect_with(X, psth, L):
+    """PSTH-jitter expectation of X (n_u, trials, T) given a fixed PSTH (n_u, T)."""
+    n_u, n_tr, n_t = X.shape
+    W = n_t // L
+    pw = psth.reshape(n_u, 1, W, L)
+    psum = pw.sum(axis=-1, keepdims=True)
+    share = np.divide(pw, psum, out=np.zeros_like(pw), where=psum > 0)
+    cnt = X.reshape(n_u, n_tr, W, L).sum(axis=-1, keepdims=True)
+    return (cnt * share).reshape(n_u, n_tr, n_t)
+
+
+class MultiCCGAccumulator:
+    """As CCGAccumulator, but the raw CCG is computed once and shared by several jitter
+    windows, and only lags |lag| <= keep bins are accumulated (memory for large pair sets)."""
+
+    def __init__(self, psth_a, psth_b, Ls=(25,), keep=100):
+        self.psth_a, self.psth_b = np.asarray(psth_a, float), np.asarray(psth_b, float)
+        n_a, n_t = self.psth_a.shape
+        n_b = self.psth_b.shape[0]
+        self.n_t, self.Ls = n_t, tuple(Ls)
+        for L in self.Ls:
+            if n_t % L:
+                raise ValueError(f"time length {n_t} is not a multiple of {L}")
+        lg = lags(n_t)
+        keep_m = np.abs(lg) <= keep
+        self.lag = lg[keep_m]
+        self.nfft = nfft_for(n_t)
+        self.idx = np.r_[self.nfft - (n_t - 1):self.nfft, 0:n_t][keep_m]
+        self.raw = np.zeros((n_a, n_b, self.lag.size))
+        self.jit = {L: np.zeros_like(self.raw) for L in self.Ls}
+        self.n_trials = 0
+        self.spikes_a, self.spikes_b = np.zeros(n_a), np.zeros(n_b)
+
+    def _sum(self, A, B):
+        FA = np.fft.rfft(A, self.nfft, axis=-1)
+        FB = np.fft.rfft(B, self.nfft, axis=-1)
+        S = np.matmul(np.ascontiguousarray(np.conj(FA).transpose(2, 0, 1)),
+                      np.ascontiguousarray(FB.transpose(2, 1, 0)))
+        return np.fft.irfft(S, self.nfft, axis=0)[self.idx].transpose(1, 2, 0)
+
+    def add(self, A, B):
+        A = np.asarray(A, float); B = np.asarray(B, float)
+        self.raw += self._sum(A, B)
+        for L in self.Ls:
+            self.jit[L] += self._sum(_expect_with(A, self.psth_a, L), _expect_with(B, self.psth_b, L))
+        self.n_trials += A.shape[1]
+        self.spikes_a += A.sum(axis=(1, 2)); self.spikes_b += B.sum(axis=(1, 2))
+
+    def result(self, bin_s=0.001):
+        """{L: jitter-corrected CCG (n_a, n_b, n_lag)}, plus 'lag', 'fr_a', 'fr_b', 'n_trials'."""
+        dur = self.n_trials * self.n_t * bin_s
+        fr_a, fr_b = self.spikes_a / dur, self.spikes_b / dur
+        theta = (self.n_t - np.abs(self.lag)).astype(float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            norm = np.sqrt(fr_a[:, None] * fr_b[None, :])[:, :, None] * theta[None, None, :]
+            out = {L: (self.raw - self.jit[L]) / self.n_trials / norm for L in self.Ls}
+        out.update(lag=self.lag, fr_a=fr_a, fr_b=fr_b, n_trials=self.n_trials)
+        return out
