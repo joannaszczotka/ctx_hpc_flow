@@ -46,6 +46,17 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   wake/NREM; writes `outputs/stim_pairs/` (git-ignored). ~25 min.
 - `notebooks/stim_pair_ccg.ipynb`: stimulus-trial CCGs, directed weights pre vs post per state,
   trial-matched comparison, pair-to-pair structure, summary.
+- `flowccg/ripples.py`, `scripts/nrem_ripple_ccg.py`: sharp-wave ripple detection from the CA1
+  pyramidal-layer LFP (LF zarr), ripple-triggered firing, population and pair CCGs inside vs outside
+  ripples; writes `outputs/ripples/` (git-ignored). ~70 min.
+- `scripts/cohort_module_ccg.py`: full directed connectivity matrices (all cortical and hippocampal
+  units per probe, stimulus trials, Jia's estimator); `flowccg/modules.py` + `scripts/jia_modules_cluster.py`:
+  the paper's module clustering (PCA 80 %, consensus k-means k = 3, Ward) with a shuffled-matrix control;
+  writes `outputs/modules/` (git-ignored).
+- `notebooks/overview_modules_ripples.ipynb`: per-animal connectivity matrices and modules, reliably
+  directed pairs, ripples, and the overall findings across the repo.
+- Compute jobs run under descriptive process names via interpreter symlinks in `outputs/bin/`
+  (`ctxflow_ripples`, `ctxflow_modules`).
 - `checks/test_jitter_ccg.py`: our estimator against the upstream code on synthetic spikes.
   Run: `python -I checks/test_jitter_ccg.py upstream/modular_network/code`
 - `checks/upstream_ccg_selftest.py`: synthetic-spike test of the upstream CCG code as published.
