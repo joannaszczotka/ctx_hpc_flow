@@ -40,6 +40,12 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   the cohort probes; writes `outputs/theta/` (git-ignored). ~16 min.
 - `notebooks/rem_theta_phase.ipynb`: theta reference check, cortical locking by state and area,
   CCG rhythmicity, coherence, cortex-vs-hippocampus theta phase, summary.
+- `scripts/cohort_stim_pair_ccg.py`: every cortex x hippocampus pair on STIMULUS TRIALS, Jia et al.'s
+  design (onset-aligned trials, PSTH-jitter and normalisation per condition = stimulus type x state,
+  equal-weight mean over conditions); post (0-1 s) and pre (-1-0 s) windows; trial-count-matched
+  wake/NREM; writes `outputs/stim_pairs/` (git-ignored). ~25 min.
+- `notebooks/stim_pair_ccg.ipynb`: stimulus-trial CCGs, directed weights pre vs post per state,
+  trial-matched comparison, pair-to-pair structure, summary.
 - `checks/test_jitter_ccg.py`: our estimator against the upstream code on synthetic spikes.
   Run: `python -I checks/test_jitter_ccg.py upstream/modular_network/code`
 - `checks/upstream_ccg_selftest.py`: synthetic-spike test of the upstream CCG code as published.
