@@ -7,7 +7,8 @@ kept), to compare the driver-driven separation (mean outgoing weight, driver min
 noise alone produces.
 
 Outputs (git-ignored): outputs/modules/clusters.csv (one row per unit x state x window) and
-outputs/modules/cluster_summary.csv (one row per probe x state x window).
+outputs/modules/cluster_summary.csv (one row per probe x state x window); with --responsive, only
+stimulus-responsive units (outputs/responsive/units.csv) enter, written to *_responsive.csv.
 Run (polite, process name ctxflow_modules):
     nohup nice -n 19 outputs/bin/ctxflow_modules -B scripts/jia_modules_cluster.py --workers 3 > outputs/modules/cluster.log 2>&1 &
 """
@@ -39,7 +40,10 @@ def shuffled(W, rng):
     return S - S.T
 
 
-def one_probe(f):
+RESP = None                                                       # set of (sep, cluster_id) if --responsive
+
+
+def one_probe(f, resp=None):
     sep = f.name.replace("_wmat.npz", "")
     z = np.load(f)
     rows, summ = [], []
@@ -49,6 +53,8 @@ def one_probe(f):
         for key in [k for k in z.files if k.startswith("W_")]:
             _, st, win = key.split("_")
             ok = z[f"fr_{st}_{win}"] > THR
+            if resp is not None:
+                ok &= np.array([(sep, int(c)) in resp for c in cid])
             if ok.sum() < MIN_UNITS or (g[ok] == "ctx").sum() < MIN_GROUP or (g[ok] == "hpc").sum() < MIN_GROUP:
                 continue
             W = z[key].astype(float)[np.ix_(ok, ok)]
@@ -77,18 +83,24 @@ def one_probe(f):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--responsive", action="store_true", help="only stimulus-responsive units (outputs/responsive/units.csv)")
     a = ap.parse_args()
+    resp = None
+    if a.responsive:
+        r = pd.read_csv(ROOT / "outputs" / "responsive" / "units.csv")
+        resp = set(zip(r[r.responsive].sep, r[r.responsive].cluster_id.astype(int)))
     files = sorted(OUT.glob("*_wmat.npz"))
     log(f"{len(files)} probes")
     R, S = [], []
     with ProcessPoolExecutor(max_workers=a.workers) as ex:
-        futs = [ex.submit(one_probe, f) for f in files]
+        futs = [ex.submit(one_probe, f, resp) for f in files]
         for i, fu in enumerate(as_completed(futs), 1):
             sep, status, rows, summ = fu.result()
             R += rows; S += summ
             log(f"[{i}/{len(files)}] {sep}: {status[:120]} ({len(summ)} state-windows)")
-    pd.DataFrame(R).to_csv(OUT / "clusters.csv", index=False)
-    pd.DataFrame(S).to_csv(OUT / "cluster_summary.csv", index=False)
+    tag = "_responsive" if a.responsive else ""
+    pd.DataFrame(R).to_csv(OUT / f"clusters{tag}.csv", index=False)
+    pd.DataFrame(S).to_csv(OUT / f"cluster_summary{tag}.csv", index=False)
     log("done")
 
 
