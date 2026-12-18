@@ -1,0 +1,39 @@
+# ctx_hpc_flow
+
+Question: does the direction of fast cortex ↔ hippocampus signal flow invert in REM,
+measured with the directed jitter-corrected CCG weights of Jia et al. 2022
+(Neuron 110:1585, doi:10.1016/j.neuron.2022.01.027).
+
+## Layout
+
+- `upstream/modular_network/`: git submodule of https://github.com/jiaxx/modular_network,
+  pinned at commit c129d5e (2023-06-08), GPL-3.0. Reference only; do not edit. Our own
+  code goes next to it, not inside it. Clone with `git clone --recurse-submodules`, or
+  run `git submodule update --init` after a plain clone.
+- `checks/upstream_ccg_selftest.py`: synthetic-spike test of the upstream CCG code.
+  Run: `python -I checks/upstream_ccg_selftest.py upstream/modular_network/code`
+
+## The method (STAR Methods, "Cross-correlogram")
+
+- 1 ms bins; CCG via FFT, normalised by the geometric-mean rate and by the triangular
+  overlap count (theta).
+- Jitter correction: the analytical PSTH-jitter expectation (Harrison & Geman 2009; port
+  of Smith's jitter.m), 25 ms window. This removes stimulus-locked structure and anything
+  slower than 25 ms. It needs a trials × time array (they used drifting-grating trials;
+  the `_spon` adjacency matrices in `data/CM/` are their spontaneous version).
+- Directed weight = sum of CCG over (0, 13] ms − sum over [−13, 0) ms.
+- Pairs: units > 2 Hz. Modules: PCA (80 % variance) → consensus k-means (100 runs) →
+  hierarchical clustering of the co-association matrix, k = 3.
+
+## Upstream code: what does and does not run
+
+- `code/ccg.py::get_ccgjitter` needs one change before it runs (otherwise ValueError,
+  broadcast): trim and trial-average the raw CCG the same way as the jitter term,
+  `tempccg = np.nanmean(tempccg[:, :, target], axis=1)`.
+- Sign: `xcorrfft(a, b)` puts "a leads b" at NEGATIVE lag. Their notebooks apply
+  `np.fliplr` before taking the weight. Lock the convention with the self-test before
+  interpreting any direction.
+- `code/jitter_python.py` is Python 2 in its >3-D branch (float in reshape). Time length
+  must be a multiple of the jitter window, because the padding branch does not grow the
+  array.
+- The rest is clustering and plotting on their saved adjacency matrices (`data/CM/`).

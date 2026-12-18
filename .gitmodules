@@ -1,0 +1,3 @@
+[submodule "upstream/modular_network"]
+	path = upstream/modular_network
+	url = https://github.com/jiaxx/modular_network.git

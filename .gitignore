@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.DS_Store
+.vscode/
+
+# outputs and data stay out of git
+outputs/
+data/
+*.npy
+*.npz
+*.parquet
+*.h5
+*.pkl
+*.pickle
+*.png
+*.pdf
