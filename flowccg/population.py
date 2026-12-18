@@ -12,7 +12,14 @@ import numpy as np
 from .jitter_ccg import jitter_expectation, nfft_for, lags
 
 
-def block_ccgs(a, b, block_starts, Ls=(25, 50, 100, 200), keep_ms=200):
+def flat_expectation(X, L):
+    """Uniform jitter expectation: each trial's spike count per L-bin window spread evenly
+    over the window (interval jitter, ignoring the PSTH). X: (trials, T)."""
+    n_tr, T = X.shape
+    return np.repeat(X.reshape(n_tr, T // L, L).sum(-1) / L, L, axis=1)
+
+
+def block_ccgs(a, b, block_starts, Ls=(25, 50, 100, 200), keep_ms=200, flat=False):
     """a, b: (n_trials, T) summed spike counts of the two populations, same trials.
     block_starts: index of the first trial of each block (sorted, first = 0).
 
@@ -20,6 +27,7 @@ def block_ccgs(a, b, block_starts, Ls=(25, 50, 100, 200), keep_ms=200):
         lag      (n_keep,) lags in bins
         raw      (n_blocks, n_keep) sum over the block's trials of sum_t a(t) b(t + lag)
         jit<L>   (n_blocks, n_keep) same for the PSTH-jitter expectations, per L
+        jitflat<L>  (only if flat) same for the uniform (PSTH-blind) jitter expectation
         ntr      (n_blocks,) trials per block
         spa, spb (n_blocks,) spikes of a / b per block
     """
@@ -43,6 +51,8 @@ def block_ccgs(a, b, block_starts, Ls=(25, 50, 100, 200), keep_ms=200):
     for L in Ls:
         out[f"jit{L}"] = per_block(jitter_expectation(a[None], L)[0],
                                    jitter_expectation(b[None], L)[0])
+        if flat:
+            out[f"jitflat{L}"] = per_block(flat_expectation(a, L), flat_expectation(b, L))
     return out
 
 

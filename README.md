@@ -28,6 +28,12 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   writes `outputs/pairs/` (git-ignored, ~0.6 GB). Low priority, 4 workers; ~46 min.
 - `notebooks/cohort_pair_ccg.ipynb`: pair-level results, reliable pair-to-pair spread, cross-state
   pair correspondence, summary.
+- `flowccg/upstates.py`: OFF periods / UP onsets from a pooled cortical train; UP-aligned trials.
+- `scripts/nrem_upstate_ccg.py`: NREM UP-state test on the 58 probes with >= 20 cortical units:
+  UP onsets from one half of the cortical units, timing and CCGs from the held-out half; writes
+  `outputs/upstates/` (git-ignored). ~4 min.
+- `notebooks/nrem_upstate_ccg.ipynb`: detector check, UP-onset-triggered rates, directed weights with
+  the UP-onset envelope kept vs removed, summary.
 - `checks/test_jitter_ccg.py`: our estimator against the upstream code on synthetic spikes.
   Run: `python -I checks/test_jitter_ccg.py upstream/modular_network/code`
 - `checks/upstream_ccg_selftest.py`: synthetic-spike test of the upstream CCG code as published.
