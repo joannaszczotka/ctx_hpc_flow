@@ -17,6 +17,12 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
 - `scripts/pilot_one_probe.py`: all cortex x hippocampus pair CCGs for one probe, per state;
   writes `outputs/pilot/` (git-ignored). Run line, with the memory settings, in its docstring.
 - `notebooks/pilot_one_probe.ipynb`: pilot figures and result (stored outputs).
+- `flowccg/population.py`: summed-population CCGs kept per between-stimulus window.
+- `scripts/cohort_population_ccg.py`: population CCGs for every standard-cohort probe with >= 5
+  cortical and >= 5 hippocampal units (78 probes, 22 animals), jitter 25/50/100/200 ms; writes
+  `outputs/cohort/` (git-ignored; ~0.5 GB, plus ~1.8 GB spike cache in `outputs/cache/`).
+  Runs at low priority, 4 workers, a fresh process per probe; ~22 min.
+- `notebooks/cohort_population_ccg.ipynb`: animal-level results, duration-matched control, summary.
 - `checks/test_jitter_ccg.py`: our estimator against the upstream code on synthetic spikes.
   Run: `python -I checks/test_jitter_ccg.py upstream/modular_network/code`
 - `checks/upstream_ccg_selftest.py`: synthetic-spike test of the upstream CCG code as published.

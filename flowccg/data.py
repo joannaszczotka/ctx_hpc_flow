@@ -21,7 +21,10 @@ PSTH_DIR = DATA_ROOT / "disco-per-cl" / "psths"
 
 CORTEX = {"VISp", "VISpm", "VISa", "VISam", "VISl", "VISrl", "SSp", "SSs",
           "MOp", "MOs", "AUD", "ACA", "RSP"}
-HIPPOCAMPUS = {"CA", "CA1", "CA2", "CA3", "DG", "SUB", "ProS", "PRE", "POST", "PAR"}
+# hippocampus proper (CA, DG, FC = fasciola cinerea, IG = indusium griseum) + subicular
+# complex. The unassigned "HPF" label is left out: it could be anywhere in the formation.
+HIPPOCAMPUS = {"CA", "CA1", "CA2", "CA3", "DG", "FC", "IG",
+               "SUB", "ProS", "PRE", "POST", "PAR"}
 
 
 def probe_units(subject, experiment, probe):
