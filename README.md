@@ -10,7 +10,16 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   pinned at commit c129d5e (2023-06-08), GPL-3.0. Reference only; do not edit. Our own
   code goes next to it, not inside it. Clone with `git clone --recurse-submodules`, or
   run `git submodule update --init` after a plain clone.
-- `checks/upstream_ccg_selftest.py`: synthetic-spike test of the upstream CCG code.
+- `flowccg/jitter_ccg.py`: the estimator, Python 3, vectorised over all pairs of two unit
+  groups. Positive lag / positive weight = the first group leads.
+- `flowccg/data.py`: units (from the per-probe PSTH parquets), spike times (DisconFlow sorting
+  loader), stimulus-free state windows between consecutive same-state stimuli, 1 s pseudo-trials.
+- `scripts/pilot_one_probe.py`: all cortex x hippocampus pair CCGs for one probe, per state;
+  writes `outputs/pilot/` (git-ignored). Run line, with the memory settings, in its docstring.
+- `notebooks/pilot_one_probe.ipynb`: pilot figures and result (stored outputs).
+- `checks/test_jitter_ccg.py`: our estimator against the upstream code on synthetic spikes.
+  Run: `python -I checks/test_jitter_ccg.py upstream/modular_network/code`
+- `checks/upstream_ccg_selftest.py`: synthetic-spike test of the upstream CCG code as published.
   Run: `python -I checks/upstream_ccg_selftest.py upstream/modular_network/code`
 
 ## The method (STAR Methods, "Cross-correlogram")

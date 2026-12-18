@@ -1,4 +1,5 @@
 import sys, traceback, numpy as np
+sys.dont_write_bytecode = True        # keep the upstream submodule clean
 sys.path.insert(0, sys.argv[1])
 import ccg as up
 from jitter_python import jitter
