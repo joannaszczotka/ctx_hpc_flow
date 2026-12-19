@@ -56,6 +56,9 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   writes `outputs/responsive/units.csv`.
 - `scripts/dg_ca3_ccg.py`: DG x CA3 correlograms on every probe with both (direction check on a known
   pathway); writes `outputs/direction/`.
+- `scripts/mono_pairs.py`: putative monosynaptic pairs (sharp 1-4 ms peaks, nearby same-region units),
+  leader/follower cell types from waveform width, and agreement of the directed weight's sign with the
+  leader; writes `outputs/direction/mono_pairs.csv`, `mono_units.csv`.
 - `scripts/cohort_module_ccg.py`: full directed connectivity matrices (all cortical and hippocampal
   units per probe, stimulus trials, Jia's estimator); `flowccg/modules.py` + `scripts/jia_modules_cluster.py`:
   the paper's module clustering (PCA 80 %, consensus k-means k = 3, Ward) with a shuffled-matrix control;
