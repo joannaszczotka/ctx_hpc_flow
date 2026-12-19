@@ -59,6 +59,24 @@ def pick_channels(z, fs, ca1_depths, lo, hi, pad_um=150.0, ref_offset_um=800.0):
     return ch, ref, pw
 
 
+def contrast(pw, ch):
+    """Ripple-band power of the chosen channel relative to the probe's median channel."""
+    return float(pw[ch] / np.nanmedian(pw))
+
+
+def ca1_burst(peaks, ca1_spikes, half=0.02, base=(-1.3, -0.3), alpha=0.01):
+    """Per event: CA1 population spike count in [peak - half, peak + half), its Poisson upper-tail p
+    against the rate in [peak + base[0], peak + base[1]), and whether p < alpha. A sharp-wave ripple is
+    defined by a CA1 population burst, so this separates ripples from other 120-220 Hz events."""
+    from scipy.stats import poisson
+    s = np.asarray(ca1_spikes)
+    n_in = np.searchsorted(s, peaks + half) - np.searchsorted(s, peaks - half)
+    n_bl = np.searchsorted(s, peaks + base[1]) - np.searchsorted(s, peaks + base[0])
+    lam = np.maximum(n_bl / (base[1] - base[0]) * 2 * half, 1e-3)
+    p = poisson.sf(n_in - 1, lam)
+    return n_in, p, p < alpha
+
+
 def read_channels(z, chans):
     """Full recording of a few channels, read chunk by chunk (each chunk holds all channels)."""
     n = z.sizes["time"]

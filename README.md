@@ -47,8 +47,15 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
 - `notebooks/stim_pair_ccg.ipynb`: stimulus-trial CCGs, directed weights pre vs post per state,
   trial-matched comparison, pair-to-pair structure, summary.
 - `flowccg/ripples.py`, `scripts/nrem_ripple_ccg.py`: sharp-wave ripple detection from the CA1
-  pyramidal-layer LFP (LF zarr), ripple-triggered firing, population and pair CCGs inside vs outside
-  ripples; writes `outputs/ripples/` (git-ignored). ~70 min.
+  pyramidal-layer LFP (LF zarr; channel chosen across all CA1 probes by NREM ripple-band contrast),
+  ripple-triggered firing, population and pair CCGs inside vs outside ripples; writes `outputs/ripples/`
+  (git-ignored). `--revalidate` re-uses the saved candidates and applies the two-tier event rule (all
+  candidates when the detector is NREM-specific, CA1-burst-validated candidates otherwise) and the session
+  quality criteria; tables `sessions_reval.csv`, `manifest_reval.csv`.
+- `scripts/unit_responsiveness.py`: stimulus responsiveness of every unit (Jia-style unit selection);
+  writes `outputs/responsive/units.csv`.
+- `scripts/dg_ca3_ccg.py`: DG x CA3 correlograms on every probe with both (direction check on a known
+  pathway); writes `outputs/direction/`.
 - `scripts/cohort_module_ccg.py`: full directed connectivity matrices (all cortical and hippocampal
   units per probe, stimulus trials, Jia's estimator); `flowccg/modules.py` + `scripts/jia_modules_cluster.py`:
   the paper's module clustering (PCA 80 %, consensus k-means k = 3, Ward) with a shuffled-matrix control;

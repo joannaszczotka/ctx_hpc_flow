@@ -1,8 +1,10 @@
 """NREM sharp-wave ripples: does the fast hippocampus-first timing live in ripples?
 
-Per session with a CA1 probe (>= 3 CA1 units; the probe with most CA1 units): ripples detected
-from that probe's pyramidal-layer LFP (flowccg.ripples). Then, on every cohort probe of the
-session, in the stimulus-free NREM windows of the other runs:
+Per session with a CA1 probe (>= 3 CA1 units): the detection channel is chosen across all such
+probes, as the CA1-depth channel with the highest NREM ripple-band power relative to its probe's
+median channel (flowccg.ripples). Candidate events are kept only if the CA1 population on that probe
+fires a burst at the peak (Poisson p < 0.01 against the preceding second; flowccg.ripples.ca1_burst).
+Then, on every cohort probe of the session, in the stimulus-free NREM windows of the other runs:
 
   PETH      firing of each population (ctx, ctx:<area>, hpc, CA1, DG, SUB) around ripple peaks,
             -500 .. +500 ms, 1 ms bins
@@ -70,19 +72,33 @@ def window_index(x, lo, hi, pad):
     return np.where(ok, k, -1)
 
 
-def detect_session(s, e, ca1_probe, W):
-    z, fs = RP.open_lf(s, e, ca1_probe)
-    cn = np.load(COH / f"{s}_{e}_{ca1_probe}_popccg.npz")
-    h, dep = cn["units_histology"].astype(str), cn["units_depth"]
-    ch, ref, pw = RP.pick_channels(z, fs, dep[h == "CA1"], *W["N"])
+def detect_session(s, e, ca1_probes, W):
+    best = None
+    for p in ca1_probes:                                         # channel choice across CA1 probes
+        z, fs = RP.open_lf(s, e, p)
+        cn = np.load(COH / f"{s}_{e}_{p}_popccg.npz")
+        h, dep = cn["units_histology"].astype(str), cn["units_depth"]
+        ch, ref, pw = RP.pick_channels(z, fs, dep[h == "CA1"], *W["N"])
+        c = RP.contrast(pw, ch)
+        if best is None or c > best[0]:
+            best = (c, p, z, fs, ch, ref, pw, cn)
+    c, ca1_probe, z, fs, ch, ref, pw, cn = best
     X = RP.read_channels(z, [ch, ref])
     t = z.time.values
     mN = RP.in_windows(t, *W["N"])
     zr = RP.envelope_z(X[:, 0], fs, mN)
     zf = RP.envelope_z(X[:, 1], fs, mN)
-    ev = RP.detect(t, zr, zf, fs)
-    out = {"events": ev, "channel": np.int64(ch), "ref_channel": np.int64(ref), "y": z.y.values,
-           "ripple_power_profile": pw, "fs": np.float64(fs), "ca1_probe": np.array(ca1_probe)}
+    cand = RP.detect(t, zr, zf, fs)
+    zc = np.load(CACHE / f"{s}_{e}_{ca1_probe}_spikes.npz")
+    ca1 = np.sort(np.concatenate([zc[f"u{int(cid)}"] for cid, h in zip(cn["units_cluster_id"], cn["units_histology"]) if h == "CA1"]))
+    n_in, p_ca1, ok = RP.ca1_burst(cand[:, 0], ca1) if len(cand) else (np.zeros(0), np.zeros(0), np.zeros(0, bool))
+    ev = cand[ok]
+    out = {"events": ev, "candidates": cand, "candidate_ca1_p": p_ca1, "channel": np.int64(ch), "ref_channel": np.int64(ref),
+           "y": z.y.values, "ripple_power_profile": pw, "contrast": np.float64(c), "fs": np.float64(fs),
+           "ca1_probe": np.array(ca1_probe), "candidate_probes": np.array(list(ca1_probes))}
+    for st, (lo, hi) in W.items():
+        k = window_index(cand[:, 0], lo, hi, 0.0) >= 0 if len(cand) else np.zeros(0, bool)
+        out[f"n_candidates_{st}"] = np.int64(k.sum())
     for st, (lo, hi) in W.items():
         k = window_index(ev[:, 0], lo, hi, 0.0) >= 0 if len(ev) else np.zeros(0, bool)
         out[f"n_{st}"] = np.int64(k.sum())
@@ -207,20 +223,98 @@ def one_probe(s, e, p, ev, W):
     return row
 
 
-def one_session(s, e, probes, ca1_probe):
+def ca1_spikes_all(s, e, probes):
+    """CA1 spike times pooled over every cohort probe of the session (shared clock)."""
+    trains, n = [], 0
+    for p in probes:
+        cn = np.load(COH / f"{s}_{e}_{p}_popccg.npz")
+        ids = [cid for cid, h in zip(cn["units_cluster_id"], cn["units_histology"]) if h == "CA1"]
+        if not ids:
+            continue
+        zc = np.load(CACHE / f"{s}_{e}_{p}_spikes.npz")
+        trains += [zc[f"u{int(cid)}"] for cid in ids]
+        n += len(ids)
+    return (np.sort(np.concatenate(trains)) if trains else np.zeros(0)), n
+
+
+SPEC_RATIO, SPEC_RATIO_VALID, PETH_MIN, MIN_REM_MIN = 5.0, 3.0, 1.5, 1.0
+QC_CONTRAST, QC_MIN_N, QC_MIN_RATE = 3.0, 100, 0.1
+
+
+def _state_rate(x, W, st):
+    lo, hi = W[st]
+    sec = float((hi - lo).sum())
+    n = int((window_index(x, lo, hi, 0.0) >= 0).sum()) if len(x) and len(lo) else 0
+    return n, (n / sec if sec > 0 else np.nan), sec / 60
+
+
+def _peth_ratio(peaks, spikes):
+    """Pooled CA1 rate within +-10 ms of the peaks over the rate 500-200 ms before."""
+    if len(peaks) == 0 or len(spikes) == 0:
+        return np.nan
+    n0 = (np.searchsorted(spikes, peaks + 0.01) - np.searchsorted(spikes, peaks - 0.01)).sum() / 0.02
+    nb = (np.searchsorted(spikes, peaks - 0.2) - np.searchsorted(spikes, peaks - 0.5)).sum() / 0.3
+    return float(n0 / nb) if nb > 0 else np.nan
+
+
+def revalidate_session(s, e, probes, W):
+    """Two-tier event set from the saved candidates of a detection run.
+    Tier A (detector NREM-specific: candidate rate NREM >= 5x REM when REM >= 1 min, and pooled CA1
+    rate at candidate peaks >= 1.5x baseline): every candidate is a ripple.
+    Tier B (otherwise): only candidates with a CA1 burst (CA1 units of ALL probes, Poisson p < 0.01),
+    and the session is accepted only if those are NREM-specific (>= 3x REM when REM >= 1 min).
+    QC for both: contrast >= 3, >= 100 NREM events at >= 0.1 per s."""
+    det = dict(np.load(OUT / f"{s}_{e}_ripples.npz"))
+    cand = det["candidates"]
+    ca1, n_units = ca1_spikes_all(s, e, probes)
+    _, p_ca1, ok = RP.ca1_burst(cand[:, 0], ca1) if len(cand) else (None, np.zeros(0), np.zeros(0, bool))
+    cN, rN, _ = _state_rate(cand[:, 0] if len(cand) else cand, W, "N")
+    cR, rR, mR = _state_rate(cand[:, 0] if len(cand) else cand, W, "R")
+    kN = window_index(cand[:, 0], *W["N"], 0.0) >= 0 if len(cand) else np.zeros(0, bool)
+    peth = _peth_ratio(cand[kN, 0], ca1)
+    specific = (mR < MIN_REM_MIN or (rR == 0 or rN / rR >= SPEC_RATIO)) and (peth >= PETH_MIN)
+    tier = "A" if specific else "B"
+    ev = cand if specific else cand[ok]
+    vN, vrN, _ = _state_rate(ev[:, 0] if len(ev) else ev, W, "N")
+    vR, vrR, _ = _state_rate(ev[:, 0] if len(ev) else ev, W, "R")
+    reasons = []
+    if tier == "B" and not (mR < MIN_REM_MIN or vrR == 0 or vrN / vrR >= SPEC_RATIO_VALID):
+        reasons.append("validated events not NREM-specific")
+    if float(det["contrast"]) < QC_CONTRAST:
+        reasons.append("contrast < 3")
+    if vN < QC_MIN_N:
+        reasons.append("< 100 NREM events")
+    if not vrN >= QC_MIN_RATE:
+        reasons.append("NREM rate < 0.1/s")
+    det.update(events=ev, candidate_ca1_p=p_ca1, tier=np.array(tier), qc_pass=np.bool_(not reasons),
+               qc_reasons=np.array("; ".join(reasons)), candidate_peth_ratio=np.float64(peth),
+               n_ca1_units_validation=np.int64(n_units),
+               validation=np.array("two-tier: all candidates if detector NREM-specific, else CA1-burst validated (all probes)"))
+    for st in STATES:
+        det[f"n_{st}"] = np.int64(_state_rate(ev[:, 0] if len(ev) else ev, W, st)[0])
+    return det
+
+
+def one_session(s, e, probes, ca1_probes, revalidate=False):
     t0 = time.time()
     rows = []
-    srow = {"subject": s, "experiment": e, "ca1_probe": ca1_probe}
+    srow = {"subject": s, "experiment": e}
     try:
         ti = D.trial_info(s, e)
         W = {st: D.state_windows(ti, st) for st in STATES}
-        det = detect_session(s, e, ca1_probe, W)
+        det = revalidate_session(s, e, probes, W) if revalidate else detect_session(s, e, ca1_probes, W)
+        ca1_probe = str(det["ca1_probe"])
+        srow.update(ca1_probe=ca1_probe, contrast=float(det["contrast"]))
         np.savez_compressed(OUT / f"{s}_{e}_ripples.npz", **det)
         for st in STATES:
             srow[f"rate_{st}"] = det[f"n_{st}"] / max(det[f"minutes_{st}"] * 60, 1e-9)
+            srow[f"cand_rate_{st}"] = det[f"n_candidates_{st}"] / max(det[f"minutes_{st}"] * 60, 1e-9)
         srow["n_N"] = int(det["n_N"])
         srow["detect_s"] = round(time.time() - t0, 1)
-        for p in probes:
+        if revalidate:
+            srow.update(tier=str(det["tier"]), qc_pass=bool(det["qc_pass"]), qc_reasons=str(det["qc_reasons"]),
+                        candidate_peth_ratio=float(det["candidate_peth_ratio"]))
+        for p in (probes if (not revalidate or bool(det["qc_pass"])) else []):
             t1 = time.time()
             r = {"subject": s, "experiment": e, "probe": p, "same_probe": p == ca1_probe}
             try:
@@ -243,6 +337,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--only", nargs="*", default=None, help="subject_experiment keys")
+    ap.add_argument("--revalidate", action="store_true",
+                    help="re-test saved candidates against CA1 units of all probes, then redo the spike analyses")
     a = ap.parse_args()
     man = pd.read_csv(COH / "manifest.csv")
     man = man[man.status == "ok"]
@@ -252,23 +348,23 @@ def main():
         for p in g.probe:
             zz = np.load(COH / f"{s}_{e}_{p}_popccg.npz")
             n_ca1[p] = int((zz["units_histology"].astype(str) == "CA1").sum())
-        best = max(n_ca1, key=n_ca1.get)
-        if n_ca1[best] >= MIN_CA1:
-            jobs.append((s, e, list(g.probe), best))
+        cand = sorted([p for p, n in n_ca1.items() if n >= MIN_CA1], key=lambda p: -n_ca1[p])
+        if cand:
+            jobs.append((s, e, list(g.probe), cand))
     if a.only:
         jobs = [j for j in jobs if f"{j[0]}_{j[1]}" in a.only]
     OUT.mkdir(parents=True, exist_ok=True)
     log(f"{len(jobs)} sessions with a CA1 probe, {sum(len(j[2]) for j in jobs)} probes, {a.workers} workers")
     S, P = [], []
     with ProcessPoolExecutor(max_workers=a.workers, max_tasks_per_child=1) as ex:
-        futs = {ex.submit(one_session, *j): j for j in jobs}
+        futs = {ex.submit(one_session, *j, a.revalidate): j for j in jobs}
         for i, f in enumerate(as_completed(futs), 1):
             srow, rows = f.result()
             S.append(srow); P += rows
             log(f"[{i}/{len(jobs)}] {srow['subject']} {srow['experiment']}: {srow['status']} "
-                f"(NREM ripples {srow.get('n_N', '?')}, rate N {srow.get('rate_N', float('nan')):.2f}/s, "
+                f"(probe {srow.get('ca1_probe', '?')}, contrast {srow.get('contrast', float('nan')):.1f}; NREM ripples {srow.get('n_N', '?')}, rate N {srow.get('rate_N', float('nan')):.2f}/s, "
                 f"R {srow.get('rate_R', float('nan')):.3f}/s; {len(rows)} probes, {srow['seconds']} s)")
-    tag = "" if not a.only else "_partial"
+    tag = ("_reval" if a.revalidate else "") + ("" if not a.only else "_partial")
     pd.DataFrame(S).to_csv(OUT / f"sessions{tag}.csv", index=False)
     pd.DataFrame(P).to_csv(OUT / f"manifest{tag}.csv", index=False)
     log("done")
