@@ -56,6 +56,9 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   writes `outputs/responsive/units.csv`.
 - `scripts/dg_ca3_ccg.py`: DG x CA3 correlograms on every probe with both (direction check on a known
   pathway); writes `outputs/direction/`.
+- `scripts/cross_probe_rsp.py`: cortex x hippocampus pairs across simultaneously recorded probes (RSP by
+  default, `--areas nonRSP` for the other areas), stimulus-free trials, 25 / 200 ms weights with odd / even
+  halves, plus a per-probe-pair clock check; writes `outputs/xprobe/`. Section 7 of the overview notebook.
 - `scripts/nrem_rem_transitions.py`: cortex x hippocampus population CCGs per stimulus-free gap around NREM -> REM
   entries and REM exits (per-stimulus state labels, intermediate IS/T allowed), with HC theta / delta per gap;
   writes `outputs/transitions/`. `notebooks/nrem_rem_transitions.ipynb`: time courses, binned tests, exits,
