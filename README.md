@@ -56,6 +56,10 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   writes `outputs/responsive/units.csv`.
 - `scripts/dg_ca3_ccg.py`: DG x CA3 correlograms on every probe with both (direction check on a known
   pathway); writes `outputs/direction/`.
+- `scripts/nrem_rem_transitions.py`: cortex x hippocampus population CCGs per stimulus-free gap around NREM -> REM
+  entries and REM exits (per-stimulus state labels, intermediate IS/T allowed), with HC theta / delta per gap;
+  writes `outputs/transitions/`. `notebooks/nrem_rem_transitions.ipynb`: time courses, binned tests, exits,
+  order vs theta gap by gap.
 - `scripts/mono_pairs.py`: putative monosynaptic pairs (sharp 1-4 ms peaks, nearby same-region units),
   leader/follower cell types from waveform width, and agreement of the directed weight's sign with the
   leader; writes `outputs/direction/mono_pairs.csv`, `mono_units.csv`.
