@@ -63,6 +63,9 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   entries and REM exits (per-stimulus state labels, intermediate IS/T allowed), with HC theta / delta per gap;
   writes `outputs/transitions/`. `notebooks/nrem_rem_transitions.ipynb`: time courses, binned tests, exits,
   order vs theta gap by gap.
+- `scripts/is_gaps.py`: cortex x hippocampus population CCG sums and HC theta / delta per stimulus-free gap,
+  classified by bounding states (N-N, N-IS, IS-IS, IS-R, R-R); writes `outputs/is_gaps/`. Intermediate-state section
+  at the end of `notebooks/nrem_rem_transitions.ipynb`.
 - `scripts/window_theta.py`: HC theta / delta in every stimulus-free state window of the cohort runs (aligned with the
   per-window CCG sums); writes `outputs/wake_theta/windows.csv`. `notebooks/wake_theta_split.ipynb`: cortex ->
   hippocampus order by theta third within wake (and NREM, REM).
