@@ -104,7 +104,8 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   (first-order relay, higher-order, intralaminar/midline, motor, anterior); writes `outputs/thal_driver/`.
 - `notebooks/brain_flow_figures.ipynb`: directed flow on the brain as a streamline field over the interpolated hierarchy
   score (sagittal Allen projection), hierarchical edge bundling of reproducible single-unit directed pairs in one
-  session (split-half criterion with an opposite-sign noise control), and the hierarchy river across states.
+  session (split-half criterion with an opposite-sign noise control), the hierarchy river across states, hive plots per
+  state and a map of every unit coloured by its driver index.
 - `scripts/subcortical_theta.py`: septal (lateral septum, SF, TRS) and anterior-thalamic units against hippocampus and
   cortex: theta locking and preferred phase per state, and population directed order (25 / 200 ms jitter); writes
   `outputs/subcortical/`. `notebooks/subcortical_theta.ipynb`.
