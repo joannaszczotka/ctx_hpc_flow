@@ -75,6 +75,18 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   `notebooks/cortex_areas.ipynb`: size, reliability (data-matched to REM) and cross-state agreement of the
   order between areas, area x area matrices, anterior-posterior gradient (Allen area centres from
   `scripts/allen_area_centres.py`), VISp vs higher visual areas, cross-probe clock check.
+  `--hpc` adds hippocampal populations (one per regional label on a probe with >= 5 units, plus all hippocampal
+  units of the probe pooled) and computes the pairs involving hippocampus; writes `outputs/area_pops_hpc/`.
+- `scripts/area_pops_stim.py`: the same cortex and hippocampal populations on stimulus trials (1 s after onset;
+  condition = stimulus type x state, >= 10 trials; PSTH-jitter per condition; click / puff 195-220 ms masked).
+  Stores each trial's exact contribution to the directed weight, so any trial subset combines exactly; writes
+  `outputs/area_pops_stim/`. Sections 2 (cortex x cortex vs cortex x hippocampus, measured identically) and
+  3 (stimulus-evoked) of `notebooks/cortex_areas.ipynb`.
+- `scripts/all_pairs.py`: every single-unit pair within each session, brain-wide (all probes and regions; units with
+  curated quality "good"; never across sessions). Per stimulus-free window and per block of 4 stimulus trials, each
+  pair's exact contribution to the fast (25 ms) and slow (200 ms) directed weights, computed in the frequency domain
+  as one matrix product per block; stimulus trials as in `area_pops_stim.py`. Writes one file per session to
+  `outputs/all_pairs/` (a link to the shared data volume; about 65 GB in total).
 - `scripts/subcortical_theta.py`: septal (lateral septum, SF, TRS) and anterior-thalamic units against hippocampus and
   cortex: theta locking and preferred phase per state, and population directed order (25 / 200 ms jitter); writes
   `outputs/subcortical/`. `notebooks/subcortical_theta.ipynb`.
