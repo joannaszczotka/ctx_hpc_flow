@@ -25,8 +25,9 @@ Outputs (git-ignored), outputs/all_pairs/<subject>_<experiment>.npz:
     {free,stim}_ntr              (n_blocks,) trials per block
     free_state, stim_state, stim_stimulus   labels per block
 plus manifest.csv. Run (process name ctxflow_allpairs), from the repo root:
-    NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2 setsid nohup nice -n 19 ionice -c3 \\
-        outputs/bin/ctxflow_allpairs -B scripts/all_pairs.py --workers 3 > outputs/all_pairs/run.log 2>&1 < /dev/null &
+    TQDM_DISABLE=1 NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=6 OMP_NUM_THREADS=2 setsid nohup nice -n 19 ionice -c3 \\
+        outputs/bin/ctxflow_allpairs -B scripts/all_pairs.py --workers 16 > outputs/all_pairs/run.log 2>&1 < /dev/null &
+(OPENBLAS_NUM_THREADS caps each worker's BLAS pool; sessions use 2 threads, those above BIG_UNITS units BIG_THREADS.)
 """
 import argparse, json, os, sys, time, traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -41,7 +42,8 @@ from flowccg.jitter_ccg import nfft_for, _expect_with                    # noqa:
 
 STATES = ["W", "N", "R"]
 LS = {25: 13, 200: 100}
-T, MIN_TR, BLK = 1000, 10, 4
+T, MIN_TR, BLK = 1000, 5, 4
+BIG_UNITS, BIG_THREADS = 1000, 6                                         # sessions above BIG_UNITS units
 MASK_STIMS = {"click", "puff", "fast_isi_click"}
 MASK_MS = (195, 220)
 OUT = ROOT / "outputs" / "all_pairs"
@@ -140,6 +142,8 @@ def one_session(s, e, probes):
         n_u = len(trains)
         if n_u < 2:
             return s, e, "fewer than 2 units", None
+        from threadpoolctl import threadpool_limits
+        threadpool_limits(limits=BIG_THREADS if n_u > BIG_UNITS else 2, user_api="blas")   # big sessions get more BLAS threads
         iu = np.triu_indices(n_u, 1)
         ti = D.trial_info(s, e)
         res = {f"units_{k}": np.array([r[k] for r in urows]) for k in urows[0]}
@@ -209,7 +213,7 @@ def main():
         if cohort.in_cohort(sep):
             s, e, p = sep.split("_")
             sess.setdefault((s, e), []).append(p)
-    jobs = [(s, e, ps) for (s, e), ps in sess.items()]
+    jobs = sorted(((s, e, ps) for (s, e), ps in sess.items()), key=lambda j: -len(j[2]))   # most probes first
     if a.only:
         jobs = [j for j in jobs if f"{j[0]}_{j[1]}" in a.only]
     done = {f.stem for f in OUT.glob("*.npz") if not f.name.endswith(".tmp.npz")}

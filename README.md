@@ -86,7 +86,15 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   curated quality "good"; never across sessions). Per stimulus-free window and per block of 4 stimulus trials, each
   pair's exact contribution to the fast (25 ms) and slow (200 ms) directed weights, computed in the frequency domain
   as one matrix product per block; stimulus trials as in `area_pops_stim.py`. Writes one file per session to
-  `outputs/all_pairs/` (a link to the shared data volume; about 65 GB in total).
+  `outputs/all_pairs/` (a link to the shared data volume; about 35 GB in total).
+  Stimulus conditions need >= 5 trials per stimulus type x state (modalities never pooled).
+  `notebooks/all_pairs_peek.ipynb`: running look at the finished sessions (division x division order per modality and
+  state, cortex -> hippocampus, reliability, Jia-style unit x unit and region x region matrices, state reversals, clock
+  checks); per-session summaries cached in `outputs/all_pairs_summary/`.
+- `scripts/brain_modules.py`: Jia et al.'s module clustering (driver / weak / driven) on each session's brain-wide
+  single-unit matrix, per state and timescale, with shuffled-matrix controls; writes `outputs/brain_modules/`.
+  `flowccg.modules.jia_clusters(..., fast=True)` stops k-means at convergence (identical labels to the fixed
+  1000-iteration port, about 50x faster).
 - `scripts/subcortical_theta.py`: septal (lateral septum, SF, TRS) and anterior-thalamic units against hippocampus and
   cortex: theta locking and preferred phase per state, and population directed order (25 / 200 ms jitter); writes
   `outputs/subcortical/`. `notebooks/subcortical_theta.ipynb`.
