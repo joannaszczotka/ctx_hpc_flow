@@ -69,6 +69,12 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
 - `scripts/window_theta.py`: HC theta / delta in every stimulus-free state window of the cohort runs (aligned with the
   per-window CCG sums); writes `outputs/wake_theta/windows.csv`. `notebooks/wake_theta_split.ipynb`: cortex ->
   hippocampus order by theta third within wake (and NREM, REM).
+- `scripts/cortex_area_pops.py`: cortex x cortex. Per session with >= 2 probes, every cortical area on every probe
+  with >= 5 units is one population; all population pairs (across and within probes), Jia's estimator on the
+  stimulus-free windows of each state, 25 / 200 ms jitter, per-window sums; writes `outputs/cortex_areas/`.
+  `notebooks/cortex_areas.ipynb`: size, reliability (data-matched to REM) and cross-state agreement of the
+  order between areas, area x area matrices, anterior-posterior gradient (Allen area centres from
+  `scripts/allen_area_centres.py`), VISp vs higher visual areas, cross-probe clock check.
 - `scripts/subcortical_theta.py`: septal (lateral septum, SF, TRS) and anterior-thalamic units against hippocampus and
   cortex: theta locking and preferred phase per state, and population directed order (25 / 200 ms jitter); writes
   `outputs/subcortical/`. `notebooks/subcortical_theta.ipynb`.
