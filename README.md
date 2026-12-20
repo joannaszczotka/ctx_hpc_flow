@@ -102,6 +102,9 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
 - `scripts/thal_driver.py`: per thalamic single unit, its mean directed weight onto cortical units (all cortex, SSp,
   visual cortex) per condition (stimulus-free; click / flash / puff) x state and timescale, with nucleus classes
   (first-order relay, higher-order, intralaminar/midline, motor, anterior); writes `outputs/thal_driver/`.
+- `notebooks/brain_flow_figures.ipynb`: directed flow on the brain as a streamline field over the interpolated hierarchy
+  score (sagittal Allen projection), hierarchical edge bundling of reproducible single-unit directed pairs in one
+  session (split-half criterion with an opposite-sign noise control), and the hierarchy river across states.
 - `scripts/subcortical_theta.py`: septal (lateral septum, SF, TRS) and anterior-thalamic units against hippocampus and
   cortex: theta locking and preferred phase per state, and population directed order (25 / 200 ms jitter); writes
   `outputs/subcortical/`. `notebooks/subcortical_theta.ipynb`.
