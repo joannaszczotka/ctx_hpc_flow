@@ -63,6 +63,9 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   entries and REM exits (per-stimulus state labels, intermediate IS/T allowed), with HC theta / delta per gap;
   writes `outputs/transitions/`. `notebooks/nrem_rem_transitions.ipynb`: time courses, binned tests, exits,
   order vs theta gap by gap.
+- `scripts/window_theta.py`: HC theta / delta in every stimulus-free state window of the cohort runs (aligned with the
+  per-window CCG sums); writes `outputs/wake_theta/windows.csv`. `notebooks/wake_theta_split.ipynb`: cortex ->
+  hippocampus order by theta third within wake (and NREM, REM).
 - `scripts/subcortical_theta.py`: septal (lateral septum, SF, TRS) and anterior-thalamic units against hippocampus and
   cortex: theta locking and preferred phase per state, and population directed order (25 / 200 ms jitter); writes
   `outputs/subcortical/`. `notebooks/subcortical_theta.ipynb`.
