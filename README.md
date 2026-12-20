@@ -98,7 +98,10 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   `notebooks/brain_modules_hierarchy.ipynb`: brain-wide region x region directed connectome per state (per-animal
   region-pair weights, sign consistency across animals), directed order on a sagittal Allen projection, hierarchy
   score per region and state (least-squares potentials, HodgeRank) with animal resampling, driver / driven units by
-  region, and module stability across states.
+  region, module stability across states, hierarchy by stimulus modality and the thalamic driver index.
+- `scripts/thal_driver.py`: per thalamic single unit, its mean directed weight onto cortical units (all cortex, SSp,
+  visual cortex) per condition (stimulus-free; click / flash / puff) x state and timescale, with nucleus classes
+  (first-order relay, higher-order, intralaminar/midline, motor, anterior); writes `outputs/thal_driver/`.
 - `scripts/subcortical_theta.py`: septal (lateral septum, SF, TRS) and anterior-thalamic units against hippocampus and
   cortex: theta locking and preferred phase per state, and population directed order (25 / 200 ms jitter); writes
   `outputs/subcortical/`. `notebooks/subcortical_theta.ipynb`.
