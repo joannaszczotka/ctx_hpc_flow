@@ -63,6 +63,9 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   entries and REM exits (per-stimulus state labels, intermediate IS/T allowed), with HC theta / delta per gap;
   writes `outputs/transitions/`. `notebooks/nrem_rem_transitions.ipynb`: time courses, binned tests, exits,
   order vs theta gap by gap.
+- `scripts/subcortical_theta.py`: septal (lateral septum, SF, TRS) and anterior-thalamic units against hippocampus and
+  cortex: theta locking and preferred phase per state, and population directed order (25 / 200 ms jitter); writes
+  `outputs/subcortical/`. `notebooks/subcortical_theta.ipynb`.
 - `scripts/mono_pairs.py`: putative monosynaptic pairs (sharp 1-4 ms peaks, nearby same-region units),
   leader/follower cell types from waveform width, and agreement of the directed weight's sign with the
   leader; writes `outputs/direction/mono_pairs.csv`, `mono_units.csv`.
