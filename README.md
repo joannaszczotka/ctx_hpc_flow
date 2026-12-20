@@ -95,6 +95,10 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   single-unit matrix, per state and timescale, with shuffled-matrix controls; writes `outputs/brain_modules/`.
   `flowccg.modules.jia_clusters(..., fast=True)` stops k-means at convergence (identical labels to the fixed
   1000-iteration port, about 50x faster).
+  `notebooks/brain_modules_hierarchy.ipynb`: brain-wide region x region directed connectome per state (per-animal
+  region-pair weights, sign consistency across animals), directed order on a sagittal Allen projection, hierarchy
+  score per region and state (least-squares potentials, HodgeRank) with animal resampling, driver / driven units by
+  region, and module stability across states.
 - `scripts/subcortical_theta.py`: septal (lateral septum, SF, TRS) and anterior-thalamic units against hippocampus and
   cortex: theta locking and preferred phase per state, and population directed order (25 / 200 ms jitter); writes
   `outputs/subcortical/`. `notebooks/subcortical_theta.ipynb`.
