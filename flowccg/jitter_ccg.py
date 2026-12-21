@@ -123,12 +123,19 @@ def jitter_corrected_ccg(A, B, L=25, bin_s=0.001, chunk=256):
     return acc.result(bin_s)
 
 
+# Lags (bins) on each side of zero that make up the directed weight, per jitter window (ms): Jia et al.'s 13 ms for the
+# 25 ms jitter, and +-100 ms for the 200 ms jitter used here. The all-pairs terms are sums over these lags; divide by
+# WEIGHT_WIN[L] to get Jia et al.'s weight (a mean over the lags).
+WEIGHT_WIN = {25: 13, 50: 25, 100: 50, 200: 100}
+
+
 def directed_weight(ccg, lag_bins, win=13):
-    """sum over lags 1..win minus sum over lags -win..-1 (last axis). Positive: a leads b."""
+    """Jia et al. (2022): mean CCG over lags 1..win minus mean over lags -win..-1 (last axis). Positive: a leads b.
+    (Their released adjacency matrices equal this mean, checked on upstream data/example_388523.)"""
     lag_bins = np.asarray(lag_bins)
     pos = (lag_bins >= 1) & (lag_bins <= win)
     neg = (lag_bins <= -1) & (lag_bins >= -win)
-    return ccg[..., pos].sum(axis=-1) - ccg[..., neg].sum(axis=-1)
+    return (ccg[..., pos].sum(axis=-1) - ccg[..., neg].sum(axis=-1)) / win
 
 
 def _expect_with(X, psth, L):

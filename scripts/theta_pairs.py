@@ -8,8 +8,9 @@ of its free_* arrays). Units: the curated single units of outputs/all_pairs/<ses
 Per unit and state: spikes, rate, PPC1 across windows, resultant vector m (length R, preferred phase), Rayleigh p.
 Theta-only prediction of a pair's directed weight: for rates lambda (1 + 2 R cos(theta - phi)), the CCG has the theta term
 2 R_i R_j cos(w tau - (phi_j - phi_i)); the weight (sum over lags 1..W minus -W..-1, normalised as in all_pairs.py) is then
-    pred_ij = 4e-6 S_W sqrt(fr_i fr_j) Im(conj(m_i) m_j),   S_W = sum_{tau=1..W} sin(2 pi f tau / 1000 s),
-positive when unit i fires earlier on the cycle (i leads j), as the observed weights. The 25 ms jitter removes most of a
+    pred_ij = 4e-6 (S_W / W) sqrt(fr_i fr_j) Im(conj(m_i) m_j),   S_W = sum_{tau=1..W} sin(2 pi f tau / 1000 s),
+positive when unit i fires earlier on the cycle (i leads j), as the observed weights (both as Jia et al.'s mean over the W
+lags). The 25 ms jitter removes most of a
 theta-rate modulation, the 200 ms jitter keeps it, so the prediction is meant for the slow weight (both are reported).
 Cross-validation: windows split into odd and even; phases, R and rates from one half predict the observed weights of the
 other half (r_theta), against the split-half reliability of the observed weights themselves (r_rel = odd vs even).
@@ -138,12 +139,12 @@ def one_session(f):
                 for h in (0, 1):
                     b = blk[par == h]; frb = fsp[b].sum(0) / fnt[b].sum()
                     with np.errstate(divide="ignore", invalid="ignore"):
-                        w_h.append(d[b].sum(0, dtype=np.float64) / fnt[b].sum() / np.sqrt(frb[ia] * frb[ib]))
+                        w_h.append(d[b].sum(0, dtype=np.float64) / fnt[b].sum() / np.sqrt(frb[ia] * frb[ib]) / W)
                 frf = fsp[blk].sum(0) / fnt[blk].sum()
                 with np.errstate(divide="ignore", invalid="ignore"):
-                    w_full = d[blk].sum(0, dtype=np.float64) / fnt[blk].sum() / np.sqrt(frf[ia] * frf[ib])
-                pred = [4e-6 * S_W * np.sqrt(FR[h, ia] * FR[h, ib]) * np.imag(np.conj(M[h, ia]) * M[h, ib]) for h in (0, 1)]
-                pred_full = 4e-6 * S_W * np.sqrt(fr_full[ia] * fr_full[ib]) * np.imag(np.conj(m_full[ia]) * m_full[ib])
+                    w_full = d[blk].sum(0, dtype=np.float64) / fnt[blk].sum() / np.sqrt(frf[ia] * frf[ib]) / W
+                pred = [4e-6 * S_W / W * np.sqrt(FR[h, ia] * FR[h, ib]) * np.imag(np.conj(M[h, ia]) * M[h, ib]) for h in (0, 1)]
+                pred_full = 4e-6 * S_W / W * np.sqrt(fr_full[ia] * fr_full[ib]) * np.imag(np.conj(m_full[ia]) * m_full[ib])
                 ok = (frf[ia] >= MIN_HZ) & (frf[ib] >= MIN_HZ) & np.isfinite(w_full)
                 ca, cb = cls[ia], cls[ib]; da, db = divs[ia], divs[ib]
                 order = {c: i for i, c in enumerate(DIV + ["other"])}

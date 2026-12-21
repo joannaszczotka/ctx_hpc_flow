@@ -23,6 +23,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from flowccg.modules import jia_clusters                                  # noqa: E402
+from flowccg.jitter_ccg import WEIGHT_WIN                                 # noqa: E402
 
 RUN, OUT = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "stim_modules"
 STATES, MODS, L, MIN_HZ, MIN_UNITS, MIN_BLOCKS = ["W", "N"], ["click", "flash", "puff"], 25, 0.5, 30, 8
@@ -35,7 +36,7 @@ def log(m):
 def matrix(d, spk, ntr, sel, ia, ib, n):
     fr = spk[sel].sum(0) / max(ntr[sel].sum(), 1)
     with np.errstate(divide="ignore", invalid="ignore"):
-        w = d[sel].sum(0, dtype=np.float64) / ntr[sel].sum() / np.sqrt(fr[ia] * fr[ib])
+        w = d[sel].sum(0, dtype=np.float64) / ntr[sel].sum() / np.sqrt(fr[ia] * fr[ib]) / WEIGHT_WIN[L]   # Jia et al.: mean over lags
     M = np.zeros((n, n)); M[ia, ib] = np.nan_to_num(w); M[ib, ia] = -M[ia, ib]
     return M, fr
 

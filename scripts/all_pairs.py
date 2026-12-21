@@ -16,7 +16,8 @@ For every block and every pair (i < j, np.triu_indices order) the block's exact 
 is computed in the frequency domain as one matrix product per block (sum_t sum_f c_f conj(A_it K_f) A_jt with K the
 transform of the lag kernel), so no correlogram is formed. The weight of any set S of blocks is
     sum_S d / n_S / sqrt(fr_i,S * fr_j,S),  fr in Hz from the stored per-block spike counts,
-i.e. exactly directed_weight(corrected(...)) of the pooled trials (checked against flowccg.population.block_ccgs).
+i.e. W times directed_weight(corrected(...)) of the pooled trials (checked against flowccg.population.block_ccgs); divide by
+W (flowccg.jitter_ccg.WEIGHT_WIN[L]) for Jia et al.'s weight, a mean over the lags, as every analysis of these files does.
 
 Outputs (git-ignored), outputs/all_pairs/<subject>_<experiment>.npz:
     units_*                      probe, cluster_id, group, region_base, histology, depth, quality per unit

@@ -12,8 +12,8 @@ spikes in [195, 220) ms are set to zero. Jia et al.'s estimator with the PSTH-ji
 Stored per pair and condition, per trial t (so any subset of trials can be combined exactly later):
     d<L>[t] = sum over lags of s(lag) * (raw_t(lag) - jit_t(lag)) / (T - |lag|),  s = +1 for lag 1..W, -1 for -W..-1
     (W = 13 for L = 25, 100 for L = 200), spa[t], spb[t] = spikes of a / b.
-The directed weight of a trial set S is sum_S d / n_S / sqrt(fa_S * fb_S), fa_S = sum_S spa / (n_S * T * 1 ms) in Hz, i.e.
-exactly directed_weight(corrected(...)) of the pooled trials; > 0 = a leads b. Also the condition's summed raw and jitter
+The directed weight of a trial set S is sum_S d / n_S / sqrt(fa_S * fb_S) / W, fa_S = sum_S spa / (n_S * T * 1 ms) in Hz,
+i.e. exactly directed_weight(corrected(...)) of the pooled trials (Jia et al.'s mean over the W lags); > 0 = a leads b. Also the condition's summed raw and jitter
 CCGs (lags +-150 ms) for plotting.
 
 Outputs (git-ignored) in outputs/area_pops_stim/: <subject>_<experiment>_stimareas.npz, pops.csv, manifest.csv.

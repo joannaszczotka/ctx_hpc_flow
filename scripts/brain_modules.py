@@ -61,7 +61,7 @@ def one_session(f):
                 if sel.size < 4: continue
                 D = d[sel].sum(0, dtype=np.float64); N = ntr[sel].sum(); fr = spk[sel].sum(0) / N
                 with np.errstate(divide="ignore", invalid="ignore"):
-                    w = D / N / np.sqrt(fr[ia] * fr[ib])
+                    w = D / N / np.sqrt(fr[ia] * fr[ib]) / {25: 13, 200: 100}[L]   # Jia et al.: mean over lags
                 ok = fr >= MIN_HZ
                 if ok.sum() < MIN_UNITS: continue
                 Wf = np.zeros((n, n)); Wf[ia, ib] = np.nan_to_num(w); Wf[ib, ia] = -Wf[ia, ib]

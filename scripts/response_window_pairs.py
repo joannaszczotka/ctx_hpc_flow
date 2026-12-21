@@ -1,8 +1,8 @@
 """Fast directed weights in a stimulus response window (0-200 ms after onset), all unit pairs, three sessions per stimulus.
 
 Same estimator as scripts/all_pairs.py (Jia et al. 2022: 1 ms bins, PSTH-jitter with 25 ms windows,
-weight = sum CCG(+1..+13 ms) - sum CCG(-13..-1 ms), each lag normalised by (T - |lag|); divide by sqrt(fr_i fr_j), fr in Hz,
-when forming weights), with T = 200 ms trials:
+stored terms = sum CCG(+1..+13 ms) - sum CCG(-13..-1 ms), each lag normalised by (T - |lag|); the weight divides them by
+sqrt(fr_i fr_j), fr in Hz, and by 13, Jia et al.'s mean over the lags), with T = 200 ms trials:
   stim  wake trials of the stimulus (--stim flash | puff), 0-200 ms after onset; PSTH-jitter from all of them; one block =
         BLK consecutive trials; puff spikes in 195-200 ms set to zero, as in all_pairs.py;
   free  200 ms pseudo-trials cut from the wake stimulus-free windows (as in all_pairs.py), drawn at random to the same

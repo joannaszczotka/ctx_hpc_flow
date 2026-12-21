@@ -40,10 +40,10 @@ def pick(blocks, ntr, target, rng):
     return np.sort(o[: j + 1])
 
 
-def weights(d, spk, ntr, sel, ia, ib):
+def weights(d, spk, ntr, sel, ia, ib, L):
     fr = spk[sel].sum(0) / ntr[sel].sum()
     with np.errstate(divide="ignore", invalid="ignore"):
-        w = d[sel].sum(0, dtype=np.float64) / ntr[sel].sum() / np.sqrt(fr[ia] * fr[ib])
+        w = d[sel].sum(0, dtype=np.float64) / ntr[sel].sum() / np.sqrt(fr[ia] * fr[ib]) / {25: 13, 200: 100}[L]   # Jia et al.: mean over lags
     return w, fr
 
 
@@ -72,7 +72,7 @@ def one_session(stem):
                 W_, FR = {}, {}
                 for c, (src, b) in sel.items():
                     z = zs if src == "s" else zm
-                    W_[c], FR[c] = weights(z[f"stim_d{L}"], z["stim_spk"], z["stim_ntr"], b, ia, ib)
+                    W_[c], FR[c] = weights(z[f"stim_d{L}"], z["stim_spk"], z["stim_ntr"], b, ia, ib, L)
                 ok_u = np.all([FR[c] >= MIN_HZ for c in sel], axis=0)
                 okp = ok_u[ia] & ok_u[ib] & np.all([np.isfinite(W_[c]) for c in sel], axis=0)
                 # division pathways, oriented by DIV order (A earlier in DIV -> positive = A leads)

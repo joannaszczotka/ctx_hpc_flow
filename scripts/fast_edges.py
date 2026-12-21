@@ -10,7 +10,9 @@ computed with wake and NREM windows subsampled to the session's REM windows (mat
 Outputs (git-ignored) in outputs/fast_edges/: <session>_edges.parquet (one row per connection: condition, state, leader
 and follower unit index, probe, region, division, cortical layer, weight all / odd / even), <session>_tested.parquet (tested
 pairs per condition and unordered region pair, with division and layer labels) and <session>_counts.parquet (connections
-and noise control per condition, full and matched). Process name ctxflow_fastedge:
+and noise control per condition, full and matched). Timescale from the environment: CTXFLOW_EDGE_L=25 (default, Jia et al.'s
+25 ms jitter, weight over +-13 ms, outputs/fast_edges/) or 200 (200 ms jitter, +-100 ms, outputs/slow_edges/); weights are
+Jia et al.'s mean over the lags. Process name ctxflow_fastedge:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_fastedge -B \\
         scripts/fast_edges.py --workers 8 > outputs/fast_edges/run.log 2>&1
 """
@@ -21,9 +23,12 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-RUN, OUT = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "fast_edges"
+sys.path.insert(0, str(ROOT))
+from flowccg.jitter_ccg import WEIGHT_WIN                                 # noqa: E402
+L = int(os.environ.get("CTXFLOW_EDGE_L", "25"))
+RUN, OUT = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / ("fast_edges" if L == 25 else "slow_edges")
 ATLAS = Path.home() / ".brainglobe" / "allen_mouse_25um_v1.2"
-STATES, L, MIN_HZ, TOP_PCT = ["W", "N", "R"], 25, 0.5, 1.0
+STATES, MIN_HZ, TOP_PCT = ["W", "N", "R"], 0.5, 1.0
 DIV = ["Isocortex", "OLF", "HPF", "CTXsp", "STR", "PAL", "TH", "HY", "MB", "P", "MY", "CB"]
 SUBIC = {"SUB", "ProS", "PRE", "POST", "PAR"}
 
@@ -59,7 +64,7 @@ def labels(z):
 def weights(d, spk, ntr, sel, ia, ib):
     fr = spk[sel].sum(0) / max(ntr[sel].sum(), 1)
     with np.errstate(divide="ignore", invalid="ignore"):
-        w = d[sel].sum(0, dtype=np.float64) / ntr[sel].sum() / np.sqrt(fr[ia] * fr[ib])
+        w = d[sel].sum(0, dtype=np.float64) / ntr[sel].sum() / np.sqrt(fr[ia] * fr[ib]) / WEIGHT_WIN[L]   # Jia et al.: mean over lags
     return w, fr
 
 
