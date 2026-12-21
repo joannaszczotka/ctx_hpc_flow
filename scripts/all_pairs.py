@@ -24,7 +24,9 @@ Outputs (git-ignored), outputs/all_pairs/<subject>_<experiment>.npz:
     {free,stim}_spk              (n_blocks, n_units) spikes per unit and block
     {free,stim}_ntr              (n_blocks,) trials per block
     free_state, stim_state, stim_stimulus   labels per block
-plus manifest.csv. Run (process name ctxflow_allpairs), from the repo root:
+plus manifest.csv. --supp: the same for arousal and intermediate states, written to outputs/all_pairs/arousal_is_d/ (the main
+files are not touched): stimulus-free windows of IS and D, stimulus trials of "Arousal from N", "Arousal from R", IS and D
+(condition = stimulus type x state, >= MIN_TR trials; never pooled across stimulus types). Run (process name ctxflow_allpairs), from the repo root:
     TQDM_DISABLE=1 NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=6 OMP_NUM_THREADS=2 setsid nohup nice -n 19 ionice -c3 \\
         outputs/bin/ctxflow_allpairs -B scripts/all_pairs.py --workers 16 > outputs/all_pairs/run.log 2>&1 < /dev/null &
 (OPENBLAS_NUM_THREADS caps each worker's BLAS pool; sessions use 2 threads, those above BIG_UNITS units BIG_THREADS.)
@@ -41,12 +43,14 @@ from flowccg import data as D                                            # noqa:
 from flowccg.jitter_ccg import nfft_for, _expect_with                    # noqa: E402
 
 STATES = ["W", "N", "R"]
+SUPP_FREE, SUPP_STIM = ["IS", "D"], ["Arousal from N", "Arousal from R", "IS", "D"]
 LS = {25: 13, 200: 100}
 T, MIN_TR, BLK = 1000, 5, 4
 BIG_UNITS, BIG_THREADS = 1000, 6                                         # sessions above BIG_UNITS units
 MASK_STIMS = {"click", "puff", "fast_isi_click"}
 MASK_MS = (195, 220)
 OUT = ROOT / "outputs" / "all_pairs"
+OUT_SUPP = OUT / "arousal_is_d"
 CACHE, CACHE2 = ROOT / "outputs" / "cache", ROOT / "outputs" / "cache_extra"
 
 NFFT = nfft_for(T)
@@ -124,8 +128,9 @@ def _re_inner(U, V):
     return Ur @ Vr.T
 
 
-def one_session(s, e, probes):
+def one_session(s, e, probes, supp=False):
     t0 = time.time()
+    free_states, stim_states, out = (SUPP_FREE, SUPP_STIM, OUT_SUPP) if supp else (STATES, STATES, OUT)
     try:
         urows, trains, dropped = [], [], 0
         for p in probes:
@@ -149,7 +154,7 @@ def one_session(s, e, probes):
         res = {f"units_{k}": np.array([r[k] for r in urows]) for k in urows[0]}
         # ---- stimulus-free windows -------------------------------------------------------------------------
         acc = {"d25": [], "d200": [], "spk": [], "ntr": [], "state": []}
-        for st in STATES:
+        for st in free_states:
             lo, hi = D.state_windows(ti, st)
             blocks = [D.pseudo_trials([l], [h]) for l, h in zip(lo, hi)]
             blocks = [b for b in blocks if b.size]
@@ -167,7 +172,7 @@ def one_session(s, e, probes):
         for k, v in acc.items():
             res[f"free_{k}"] = np.array(v)
         # ---- stimulus trials ----------------------------------------------------------------------------------
-        tis = ti[ti.state.isin(STATES)].sort_values("ephys_time").reset_index(drop=True)
+        tis = ti[ti.state.isin(stim_states)].sort_values("ephys_time").reset_index(drop=True)
         n_cond = tis.groupby(["state", "stimulus"]).size()
         conds = [(st, stim) for (st, stim), n in n_cond.items() if n >= MIN_TR]
         acc = {"d25": [], "d200": [], "spk": [], "ntr": [], "state": [], "stimulus": []}
@@ -187,10 +192,10 @@ def one_session(s, e, probes):
             res[f"stim_{k}"] = np.array(v)
         res["meta"] = np.array(json.dumps({"subject": s, "experiment": e, "probes": probes, "n_units": n_u, "Ls": LS,
                                            "blk": BLK, "min_tr": MIN_TR, "mask_stims": sorted(MASK_STIMS), "mask_ms": MASK_MS}))
-        OUT.mkdir(parents=True, exist_ok=True)
-        tmp = OUT / f"{s}_{e}.tmp.npz"
+        out.mkdir(parents=True, exist_ok=True)
+        tmp = out / f"{s}_{e}.tmp.npz"
         np.savez(tmp, **res)
-        os.replace(tmp, OUT / f"{s}_{e}.npz")
+        os.replace(tmp, out / f"{s}_{e}.npz")
         nb_f, nb_s = len(res["free_ntr"]), len(res["stim_ntr"])
         return s, e, f"ok ({n_u} units, {dropped} not 'good' dropped, {len(iu[0]):,} pairs, {nb_f} windows, {nb_s} stimulus blocks, {time.time() - t0:.0f} s)", \
             dict(subject=s, experiment=e, n_units=n_u, n_dropped=dropped, n_pairs=len(iu[0]), free_blocks=nb_f, stim_blocks=nb_s,
@@ -203,7 +208,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--only", nargs="*", default=None)
+    ap.add_argument("--supp", action="store_true", help="arousal / IS / D pass into outputs/all_pairs/arousal_is_d/")
     a = ap.parse_args()
+    out = OUT_SUPP if a.supp else OUT
     os.environ["DISCO_COHORT"] = "standard"
     sys.path.insert(0, str(ROOT.parent / "manuscript" / "Disconnection" / "code"))
     import cohort
@@ -216,18 +223,18 @@ def main():
     jobs = sorted(((s, e, ps) for (s, e), ps in sess.items()), key=lambda j: -len(j[2]))   # most probes first
     if a.only:
         jobs = [j for j in jobs if f"{j[0]}_{j[1]}" in a.only]
-    done = {f.stem for f in OUT.glob("*.npz") if not f.name.endswith(".tmp.npz")}
+    done = {f.stem for f in out.glob("*.npz") if not f.name.endswith(".tmp.npz")}
     jobs = [j for j in jobs if f"{j[0]}_{j[1]}" not in done]                  # resumable
     log(f"{len(jobs)} sessions to do ({len(done)} already done)")
     M = []
     with ProcessPoolExecutor(max_workers=a.workers, max_tasks_per_child=1) as ex:
-        futs = [ex.submit(one_session, *j) for j in jobs]
+        futs = [ex.submit(one_session, *j, a.supp) for j in jobs]
         for k, fu in enumerate(as_completed(futs), 1):
             s, e, status, mrow = fu.result()
             if mrow: M.append(mrow)
             log(f"[{k}/{len(jobs)}] {s} {e}: {status[:220]}")
-    OUT.mkdir(parents=True, exist_ok=True)
-    f = OUT / ("manifest.csv" if not a.only else "manifest_partial.csv")
+    out.mkdir(parents=True, exist_ok=True)
+    f = out / ("manifest.csv" if not a.only else "manifest_partial.csv")
     old = pd.read_csv(f) if f.exists() else pd.DataFrame()
     pd.concat([old, pd.DataFrame(M)], ignore_index=True).drop_duplicates(["subject", "experiment"], keep="last").to_csv(f, index=False)
     log("done")
