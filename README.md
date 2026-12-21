@@ -188,3 +188,9 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   tuning) and by the strongest planes of an independent fold; residuals by pair class and by region pair; writes `outputs/residual_structure/`.
 - `scripts/sequence_stereotypy.py`: the weight-derived order in individual NREM UP onsets and REM theta cycles (held-out data), with firing-rate
   control, shuffles and a stereotyped benchmark; writes `outputs/sequence_stereotypy/`.
+- `scripts/sequence_matrix.py`: every pair weight (half B) binned by the two units' positions (half A: NREM rank, wake rank, REM theta position),
+  per state and timescale, with 1-D profiles over the position difference; writes `outputs/sequence_matrix/`. Figure 8 of
+  `notebooks/brain_sequence.ipynb`.
+- `scripts/thalamus_upstate.py`: NREM UP onsets detected from cortex, thalamus, hippocampus or midbrain (rate-scaled silence threshold); unit
+  half-rise latencies per definition, per-event rise of the pooled thalamic vs cortical populations, thalamic nucleus classes at UP onsets and
+  ends (firing and bursts before DOWN onset); writes `outputs/thalamus_upstate/`. Figure 9 of `notebooks/brain_sequence.ipynb`.
