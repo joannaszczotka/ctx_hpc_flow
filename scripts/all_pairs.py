@@ -157,7 +157,7 @@ def one_session(s, e, probes, supp=False):
         ti = D.trial_info(s, e)
         res = {f"units_{k}": np.array([r[k] for r in urows]) for k in urows[0]}
         # ---- stimulus-free windows -------------------------------------------------------------------------
-        acc = {"d25": [], "d200": [], "spk": [], "ntr": [], "state": []}
+        acc = {**{f"d{L}": [] for L in LS}, "spk": [], "ntr": [], "state": []}
         for st in free_states:
             lo, hi = D.state_windows(ti, st)
             blocks = [D.pseudo_trials([l], [h]) for l, h in zip(lo, hi)]
@@ -170,7 +170,7 @@ def one_session(s, e, probes, supp=False):
             for b in blocks:
                 X = Xall[:, k0:k0 + b.size].astype(np.float32); k0 += b.size
                 d, spk = block_terms(X, psth, iu)
-                acc["d25"].append(d[25]); acc["d200"].append(d[200]); acc["spk"].append(spk)
+                [acc[f"d{L}"].append(d[L]) for L in LS]; acc["spk"].append(spk)
                 acc["ntr"].append(b.size); acc["state"].append(st)
             del Xall
         for k, v in acc.items():
@@ -179,7 +179,7 @@ def one_session(s, e, probes, supp=False):
         tis = ti[ti.state.isin(stim_states)].sort_values("ephys_time").reset_index(drop=True)
         n_cond = tis.groupby(["state", "stimulus"]).size()
         conds = [(st, stim) for (st, stim), n in n_cond.items() if n >= MIN_TR]
-        acc = {"d25": [], "d200": [], "spk": [], "ntr": [], "state": [], "stimulus": []}
+        acc = {**{f"d{L}": [] for L in LS}, "spk": [], "ntr": [], "state": [], "stimulus": []}
         for st, stim in conds:
             tr = tis[(tis.state == st) & (tis.stimulus == stim)].ephys_time.to_numpy(float)
             X = D.bin_trials(trains, tr, dtype=np.uint8)
@@ -189,7 +189,7 @@ def one_session(s, e, probes, supp=False):
             for k0 in range(0, tr.size, BLK):
                 Xb = X[:, k0:k0 + BLK].astype(np.float32)
                 d, spk = block_terms(Xb, psth, iu)
-                acc["d25"].append(d[25]); acc["d200"].append(d[200]); acc["spk"].append(spk)
+                [acc[f"d{L}"].append(d[L]) for L in LS]; acc["spk"].append(spk)
                 acc["ntr"].append(Xb.shape[1]); acc["state"].append(st); acc["stimulus"].append(stim)
             del X
         for k, v in acc.items():
