@@ -1,5 +1,6 @@
 """Wake-defined stimulus responders followed across states in stimulus-free activity (fixed unit set).
 
+Timescales 25, 50 and 200 ms jitter (50 ms from outputs/all_pairs_j50/).
 Responders: excitatory responders in WAKE per stimulus type (click, flash, puff; never pooled) from the Disconnection responder
 table (artifact-masked variant). Per session with >= MIN_REM_TR REM trials: units >= MIN_HZ in all three states (the same units
 and pairs in every state); stimulus-free windows of each state, wake and NREM drawn at random to the session's REM trial count.
@@ -27,9 +28,9 @@ sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 from flowccg.jitter_ccg import WEIGHT_WIN                                  # noqa: E402
 from skew_structure import planes                                         # noqa: E402
 
-RUN, OUT = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "responder_states"
+RUN, RUN50, OUT = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "all_pairs_j50", ROOT / "outputs" / "responder_states"
 RESP = Path("/Users/szczotka@ad.wisc.edu/projects/ece2/discoflow/analysis/manuscript/Disconnection/data/processed/artifact_masked/df_responders.parquet")
-STATES, LS, MIN_HZ, MIN_REM_TR, MIN_UNITS, K = ["W", "N", "R"], [25, 200], 0.5, 100, 30, 10
+STATES, LS, MIN_HZ, MIN_REM_TR, MIN_UNITS, K = ["W", "N", "R"], [25, 50, 200], 0.5, 100, 30, 10
 EDGES = [0, 100, 200, 400, 800, 1600, 4000]
 
 
@@ -100,7 +101,8 @@ def one_session(f):
                 matched[m] = (inr, inn, float(np.median(rate["W"][mr])), float(np.median(rate["W"][mn])))
         rel_rows, str_rows, ov_rows, unit_rows = [], [], [], []
         for L in LS:
-            d = z[f"free_d{L}"]; full = {}; folds = {}
+            if L == 50 and not (RUN50 / f.name).exists(): continue
+            d = (np.load(RUN50 / f.name) if L == 50 else z)[f"free_d{L}"]; full = {}; folds = {}
             for s in STATES:
                 fr = rate[s]
                 # reliability: two halves

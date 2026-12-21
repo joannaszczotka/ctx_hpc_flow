@@ -175,3 +175,7 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   convergence, evoked vs spontaneous on held-out trials), no direction inversion between states, the slow thalamus -> cortex ->
   hippocampus order across states, reliability against distance, and the wake-responder subnetwork across states.
 - `scripts/all_pairs.py` with `CTXFLOW_ALLPAIRS_LS=50`: the same terms for other jitter windows, written to `outputs/all_pairs_j50/`.
+- `scripts/region_pairs.py`: region-pair and major-division-pair weights per session, state and timescale (25, 50, 200 ms jitter), all
+  computed the same way from the stored terms; writes `outputs/region_pairs/`. Section 6 of `notebooks/key_findings.ipynb` compares the
+  three timescales (reliability against distance, inversion screen, division order across states, responder-subnetwork ranking).
+  `scripts/reliability_distance.py` and `scripts/responder_states.py` include the 50 ms terms when `outputs/all_pairs_j50/` exists.

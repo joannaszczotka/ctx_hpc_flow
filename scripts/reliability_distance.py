@@ -1,6 +1,7 @@
 """Split-half reliability of the directed weight as a function of the distance between the two units.
 
-Per session (stimulus-free windows, scripts/all_pairs.py terms), state (W, N) and timescale (25, 200 ms jitter), units >= MIN_HZ:
+Per session (stimulus-free windows, scripts/all_pairs.py terms), state (W, N) and timescale (25, 50, 200 ms jitter; 50 ms from
+outputs/all_pairs_j50/), units >= MIN_HZ:
 each pair's weight on odd and on even windows of the state (Jia et al.'s normalisation, mean over lags); pairs binned by
 probe (same / different) and, for same-probe pairs, by the depth separation of the two units; and by whether both units sit
 in the same region (regional label). Reliability = Pearson correlation between the odd- and even-window weights in a bin; also
@@ -19,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from flowccg.jitter_ccg import WEIGHT_WIN                                  # noqa: E402
 
-RUN, OUT = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "reliability_distance"
+RUN, RUN50, OUT = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "all_pairs_j50", ROOT / "outputs" / "reliability_distance"
 MIN_HZ, EDGES = 0.5, [0, 100, 200, 400, 800, 1600, 4000]
 
 
@@ -40,8 +41,9 @@ def one_session(f):
         for s in ("W", "N"):
             sel = np.flatnonzero(st == s)
             if len(sel) < 10: continue
-            for L in (25, 200):
-                d = z[f"free_d{L}"]
+            for L in (25, 50, 200):
+                if L == 50 and not (RUN50 / f.name).exists(): continue
+                d = (np.load(RUN50 / f.name) if L == 50 else z)[f"free_d{L}"]
                 wo, fo = half_w(d, spk, ntr, sel[0::2], ia, ib, L); we, fe = half_w(d, spk, ntr, sel[1::2], ia, ib, L)
                 ok = (np.minimum(fo, fe)[ia] >= MIN_HZ) & (np.minimum(fo, fe)[ib] >= MIN_HZ) & np.isfinite(wo) & np.isfinite(we)
                 for b in range(-1, len(EDGES) - 1):
