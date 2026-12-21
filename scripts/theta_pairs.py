@@ -7,7 +7,7 @@ of its free_* arrays). Units: the curated single units of outputs/all_pairs/<ses
 
 Per unit and state: spikes, rate, PPC1 across windows, resultant vector m (length R, preferred phase), Rayleigh p.
 Theta-only prediction of a pair's directed weight: for rates lambda (1 + 2 R cos(theta - phi)), the CCG has the theta term
-2 R_i R_j cos(w tau - (phi_j - phi_i)); the weight (sum over lags 1..W minus -W..-1, normalised as in all_pairs.py) is then
+2 R_i R_j cos(w tau - (phi_j - phi_i)); the weight (mean over lags 1..W minus mean over -W..-1, normalised as in all_pairs.py) is then
     pred_ij = 4e-6 (S_W / W) sqrt(fr_i fr_j) Im(conj(m_i) m_j),   S_W = sum_{tau=1..W} sin(2 pi f tau / 1000 s),
 positive when unit i fires earlier on the cycle (i leads j), as the observed weights (both as Jia et al.'s mean over the W
 lags). The 25 ms jitter removes most of a

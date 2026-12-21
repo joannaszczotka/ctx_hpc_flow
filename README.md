@@ -1,7 +1,7 @@
 # ctx_hpc_flow
 
-Question: does the direction of fast cortex ↔ hippocampus signal flow invert in REM,
-measured with the directed jitter-corrected CCG weights of Jia et al. 2022
+Question: does the direction of cortex ↔ hippocampus signal flow invert in NREM sleep relative to wake (REM as
+the second contrast), measured with the directed jitter-corrected CCG weights of Jia et al. 2022
 (Neuron 110:1585, doi:10.1016/j.neuron.2022.01.027).
 
 ## Layout
@@ -155,3 +155,23 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   must be a multiple of the jitter window, because the padding branch does not grow the
   array.
 - The rest is clustering and plotting on their saved adjacency matrices (`data/CM/`).
+- `scripts/cortical_gradient.py`: timing along the cortical anterior-posterior axis: NREM UP-onset latency per cortical area (UP onsets
+  from one half of the cortical units, rate-normalised half-rise of the other half), wake stimulus response latency per area and stimulus
+  type, and (`--window`) 0-200 ms directed weights between cortical areas oriented anterior -> posterior; writes `outputs/cortical_gradient/`.
+  `notebooks/cortical_gradient.ipynb`.
+- `scripts/matrix_contrast.py`: block structure of evoked vs spontaneous single-unit matrices per session and stimulus type (share of the
+  matrix's sum of squares in the module-block means); used to choose the example matrices; writes `outputs/matrix_contrast/`.
+- `scripts/skew_structure.py`: cross-validated decomposition of the antisymmetric unit x unit weight matrix into planes (eigenvectors of
+  iW), reproducible energy per plane on held-out folds, ranking component, unit angles and radii; writes `outputs/skew_structure/`.
+  `notebooks/structure_pilot.ipynb` (three sessions).
+- `scripts/reliability_distance.py`: split-half reliability of directed weights against the distance between the two units (same probe:
+  depth separation; different probes), per state and timescale; writes `outputs/reliability_distance/`.
+- `scripts/reliability_responders.py`: the same for pairs of stimulus-responsive vs non-responsive neurons (wake responders per stimulus
+  type, Disconnection responder table), evoked vs matched spontaneous trials; writes `outputs/reliability_responders/`.
+- `scripts/responder_states.py`: wake-defined responders followed across states in stimulus-free activity (same units in every state,
+  data matched to REM): reliability by distance and pair class, cross-validated structure of the responder subnetwork against
+  size-matched and firing-rate-matched non-responder subnetworks, plane overlap between states; writes `outputs/responder_states/`.
+- `notebooks/key_findings.ipynb`: one figure per finding: Jia et al.'s modules reproduced (matrices, module distribution, divergence and
+  convergence, evoked vs spontaneous on held-out trials), no direction inversion between states, the slow thalamus -> cortex ->
+  hippocampus order across states, reliability against distance, and the wake-responder subnetwork across states.
+- `scripts/all_pairs.py` with `CTXFLOW_ALLPAIRS_LS=50`: the same terms for other jitter windows, written to `outputs/all_pairs_j50/`.

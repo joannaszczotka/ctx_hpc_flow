@@ -31,6 +31,8 @@ files are not touched): stimulus-free windows of IS and D, stimulus trials of "A
     TQDM_DISABLE=1 NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=6 OMP_NUM_THREADS=2 setsid nohup nice -n 19 ionice -c3 \\
         outputs/bin/ctxflow_allpairs -B scripts/all_pairs.py --workers 16 > outputs/all_pairs/run.log 2>&1 < /dev/null &
 (OPENBLAS_NUM_THREADS caps each worker's BLAS pool; sessions use 2 threads, those above BIG_UNITS units BIG_THREADS.)
+Other jitter windows: CTXFLOW_ALLPAIRS_LS=50 (comma-separated, from 25 / 50 / 100 / 200) computes only those, into
+outputs/all_pairs_j50/ (keys {free,stim}_d50); the main files are not touched.
 """
 import argparse, json, os, sys, time, traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -45,12 +47,13 @@ from flowccg.jitter_ccg import nfft_for, _expect_with                    # noqa:
 
 STATES = ["W", "N", "R"]
 SUPP_FREE, SUPP_STIM = ["IS", "D"], ["Arousal from N", "Arousal from R", "IS", "D"]
-LS = {25: 13, 200: 100}
+_LS_ENV = os.environ.get("CTXFLOW_ALLPAIRS_LS", "")                    # e.g. "50": an extra jitter pass into its own folder
+LS = {int(x): {25: 13, 50: 25, 100: 50, 200: 100}[int(x)] for x in _LS_ENV.split(",")} if _LS_ENV else {25: 13, 200: 100}
 T, MIN_TR, BLK = 1000, 5, 4
 BIG_UNITS, BIG_THREADS = 1000, 6                                         # sessions above BIG_UNITS units
 MASK_STIMS = {"click", "puff", "fast_isi_click"}
 MASK_MS = (195, 220)
-OUT = ROOT / "outputs" / "all_pairs"
+OUT = ROOT / "outputs" / ("all_pairs" if not _LS_ENV else "all_pairs_j" + _LS_ENV.replace(",", "_"))
 OUT_SUPP = OUT / "arousal_is_d"
 CACHE, CACHE2 = ROOT / "outputs" / "cache", ROOT / "outputs" / "cache_extra"
 
