@@ -179,3 +179,12 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   computed the same way from the stored terms; writes `outputs/region_pairs/`. Section 6 of `notebooks/key_findings.ipynb` compares the
   three timescales (reliability against distance, inversion screen, division order across states, responder-subnetwork ranking).
   `scripts/reliability_distance.py` and `scripts/responder_states.py` include the 50 ms terms when `outputs/all_pairs_j50/` exists.
+- `scripts/sequence_raster.py`: per-unit lead/lag rank from the slow and intermediate weights (percentile within session, half A of the
+  stimulus-free windows) and REM plane angle; the same units' firing on half B around NREM UP onsets and across the REM theta cycle, and wake
+  click / flash / puff responses; writes `outputs/sequence_raster/`. `notebooks/brain_sequence.ipynb`: the brain-wide firing sequence
+  (rasters sorted by the weight-derived order, held-out validation, sequence atlas, weather map of directed order across states and timescales,
+  residual structure, event-by-event stereotypy and firing-rate checks).
+- `scripts/residual_structure.py`: share of the reproducible pair-weight structure explained by single-neuron timing (UP-locked profiles, theta
+  tuning) and by the strongest planes of an independent fold; residuals by pair class and by region pair; writes `outputs/residual_structure/`.
+- `scripts/sequence_stereotypy.py`: the weight-derived order in individual NREM UP onsets and REM theta cycles (held-out data), with firing-rate
+  control, shuffles and a stereotyped benchmark; writes `outputs/sequence_stereotypy/`.
