@@ -106,6 +106,12 @@ measured with the directed jitter-corrected CCG weights of Jia et al. 2022
   score (sagittal Allen projection), hierarchical edge bundling of reproducible single-unit directed pairs in one
   session (split-half criterion with an opposite-sign noise control), the hierarchy river across states, hive plots per
   state and a map of every unit coloured by its driver index.
+- `scripts/fast_edges.py`: reproducible fast (25 ms jitter) single-unit connections per session and condition
+  (strongest 1 % in both odd and even stretches, same sign; opposite-sign noise control; counts also matched to REM
+  data); writes `outputs/fast_edges/`. `notebooks/fast_scale_overview.ipynb`: Jia et al.-style fast-timescale figures
+  (example CCGs across states, session connection matrix, division connection density and direction, cortical laminar
+  order, fast regional order incl. flash, connection density by state, driver / driven module distribution by
+  division, area and layer with divergence and convergence degrees, and the same across states).
 - `scripts/subcortical_theta.py`: septal (lateral septum, SF, TRS) and anterior-thalamic units against hippocampus and
   cortex: theta locking and preferred phase per state, and population directed order (25 / 200 ms jitter); writes
   `outputs/subcortical/`. `notebooks/subcortical_theta.ipynb`.
