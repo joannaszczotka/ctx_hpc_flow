@@ -23,7 +23,11 @@ from transmission_controls import state_epochs                            # noqa
 from pattern_dwell import binned_t                                        # noqa: E402
 from spont_cosine import smooth, find_peaks, MAXBINS                      # noqa: E402
 
-SESSION, PROBE, REGION = "ANPIX54-Robin_discoflow-day1", "imec0", "MOp"
+# One entry per example. The first is a cell with an ordinary stimulus response; the second has the strongest wake evoked
+# co-activation of any clean cell in the cohort (1.71 for click, 1.69 for puff, against 0.10 and 0.47 in REM), so the
+# stimulus-driven ensemble is visible in the raster itself rather than only in the triggered average.
+EXAMPLES = [("ANPIX54-Robin_discoflow-day1", "imec0", "MOp"),
+            ("ANPIX33-Arvid_discoflow-day2", "imec3", "RSP")]
 RUN, SR = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "sequence_raster"
 OUT = ROOT / "outputs" / "raster_example"
 BIN_MS, SMOOTH_MS, SEP_MS, WANT_S, NULL_PCT, MIN_HZ = 10, 20, 300, 40.0, 99.9, 1.0
@@ -31,7 +35,7 @@ EVOKED_MS, ZOOM_MS = 300, (-100, 300)   # an event within EVOKED_MS of a stimulu
 STATES = ("W", "R")
 
 
-def main():
+def one(SESSION, PROBE, REGION):
     s, e = SESSION.split("_")
     import all_pairs as AP
     z = np.load(RUN / f"{SESSION}.npz"); probes, cids = z["units_probe"].astype(str), z["units_cluster_id"].astype(int)
@@ -120,7 +124,13 @@ def main():
               f"silent windows {out[f'{cond}_silent_n']}/{out[f'{cond}_windows']}", flush=True)
     OUT.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(OUT / f"{SESSION}_{PROBE}_{REGION}.npz", **out)
-    print("wrote", OUT / f"{SESSION}_{PROBE}_{REGION}.npz")
+    print("wrote", OUT / f"{SESSION}_{PROBE}_{REGION}.npz", flush=True)
+
+
+def main():
+    for k, (sess, pr, rg) in enumerate(EXAMPLES, 1):
+        print(f"--- example {k}: {sess} {pr} {rg} ---", flush=True)
+        one(sess, pr, rg)
 
 
 if __name__ == "__main__":
