@@ -202,3 +202,28 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
 - `scripts/transmission_states.py`: putative monosynaptic excitatory and inhibitory links between nearby neurons (sharp 1–4 ms correlogram peak
   or trough against a partially hollow Gaussian baseline), with spike transmission, relative impact and background per state and per-state
   detection p-values; writes `outputs/transmission_states/`. Figure 11 of `notebooks/brain_sequence.ipynb`.
+- `scripts/synchrony_states.py`: fast (±1–3 ms, against the same baseline) and broader (±10 ms vs 25–50 ms flanks) synchrony of every pair on
+  the same probe 25–1000 µm apart, per state, with waveform class and region; writes `outputs/synchrony_states/`.
+- `scripts/interneuron_drive.py`: for every cortical neuron, the mean directed weight from each source population (division; cortex split
+  into same and other probes), per state and timescale (25, 50, 200 ms), with the target's waveform class; writes `outputs/interneuron_drive/`.
+- `scripts/transmission_controls.py`: the links of `scripts/transmission_states.py` recomputed under matched conditions - NREM UP
+  states only, wake split into quiet and active by hippocampal theta/delta, and presynaptic spikes binned by the interval since the
+  previous one - each condition cut into epochs that are concatenated with an offset so that no spike-time difference crosses an
+  epoch; writes `outputs/transmission_controls/`. `state_epochs()` is the shared definition of the six conditions and is imported by
+  the pattern scripts below.
+- `scripts/pattern_recurrence.py`: how long a population pattern holds and whether it comes back, per condition. Spikes are binned
+  (25 and 100 ms), z-scored within the condition and optionally demeaned over neurons; reports the cosine against lag inside an
+  epoch, the distribution of cosines between bins at least a second apart, and the same between two different conditions, each with
+  a circular-shift control; writes `outputs/pattern_recurrence/`.
+- `scripts/evoked_template_match.py`: whether spontaneous activity re-expresses the wake evoked ensemble pattern. The template is
+  the population vector at a given latency after a stimulus in wake, matched to spontaneous bins in each condition, with a
+  split-half reliability ceiling and a circular-shift floor; writes `outputs/evoked_template_match/`.
+- `scripts/pattern_dwell.py`: the hold curve, pattern-state segmentation, the autocorrelation and theta phase of the state
+  boundaries, and the same measures applied to single wake evoked trials from the response peak, so that a spontaneous pattern and
+  an evoked response are read on one scale; writes `outputs/pattern_dwell/`. `CTXFLOW_DWELL_BIN` sets the bin in ms and
+  `CTXFLOW_DWELL_POP` restricts the population to one division (e.g. `Isocortex`, written to `outputs/pattern_dwell_isocortex/`).
+  Section 8 of `notebooks/key_findings.ipynb`.
+- `scripts/connectome_flow.py`: the directed weight matrix read as a flow field - split by the Hodge decomposition into a gradient
+  (a strict order) and its cyclic remainder, the rotation rates of the leading planes of that remainder against the session's theta
+  peak, and the matrix used as a dynamical operator whose prediction of the next population step is scored against label-shuffled
+  and other-state controls, all cross-validated between halves of the windows; writes `outputs/connectome_flow/`.
