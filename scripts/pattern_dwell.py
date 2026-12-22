@@ -178,6 +178,15 @@ def one_session(f):
                             rv = lambda idx: float(np.abs(np.exp(1j * ph[pos[idx]]).mean()))
                             rows.append(dict(b_, kind="phase", stat="R_boundaries", value=rv(st_), n=len(st_)))
                             rows.append(dict(b_, kind="phase", stat="R_all_bins", value=rv(np.arange(len(pos))), n=len(pos)))
+                            # Theta modulates firing, firing moves the cosine, so boundaries could be theta-locked for a reason
+                            # that is not about patterns at all. The control takes the same NUMBER of bins, chosen for the
+                            # largest population deviation instead of for being boundaries, and asks the same question of them.
+                            dev = np.abs(Uv).sum(0)
+                            top = np.argsort(-dev)[: len(st_)]
+                            rows.append(dict(b_, kind="phase", stat="R_rate_matched", value=rv(top), n=len(top)))
+                            rows.append(dict(b_, kind="phase", stat="R_random_matched",
+                                             value=rv(rng.choice(len(pos), size=min(len(st_), len(pos)), replace=False)),
+                                             n=min(len(st_), len(pos))))
         # ---- evoked yardstick, wake trials -------------------------------------------------------------------
         if sd_W is not None:
             ti = D.trial_info(s, e); tw = ti[ti.state == "W"]
