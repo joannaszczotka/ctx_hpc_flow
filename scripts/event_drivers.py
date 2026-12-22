@@ -12,7 +12,8 @@ it is JITTER CORRECTED: the same profile is built with every event time displace
 and subtracted, JIT_REP times and averaged, which leaves only structure faster than the jitter window. This is the peri-event
 equivalent of the jitter-corrected CCG the rest of the repo uses.
 Per division with at least MIN_U held-out units, per state (W, Nup, R):
-  profile    the jitter-corrected mean peri-event profile
+  profile    the jitter-corrected mean peri-event profile, and beside it the plain one against its own baseline, so that the
+             correction's effect is measured rather than assumed
   latency    its half-rise and the time and height of its maximum; a negative half-rise means the division is already rising
              before the cortical event
   lead       the corrected mass in [-LEAD_MS, 0) minus that in (0, +LEAD_MS], positive when the division leads
@@ -100,7 +101,7 @@ def one_session(f):
             nev = min(nev, MAX_EV)
             for cond, (T_all, h_all) in EV.items():
                 T = np.sort(T_all[np.argsort(-h_all)[:nev]])
-                Z = np.zeros((len(held), nb))
+                Z = np.zeros((len(held), nb)); RAW = np.zeros((len(held), nb))
                 keep_u = np.ones(len(held), bool)
                 for i, u in enumerate(held):
                     c_ = peri(train[u], T, PRE_MS / 1000, POST_MS / 1000, BIN_MS / 1000, nb)
@@ -115,10 +116,19 @@ def one_session(f):
                     # explodes. The floor is the Poisson spread of the same mean count, which is what that baseline can be.
                     sd = max(b_.std(), np.sqrt(max(b_.mean(), 1e-9)), 1e-6)
                     Z[i] = (c_ - j_) / sd                                        # jitter-corrected, in baseline spreads
+                    RAW[i] = (c_ - b_.mean()) / sd                                # the plain PETH against its own baseline
                 bb = dict(session=stem, subject=s, region=rg, probe=pr, det_units=len(A), cond=cond, n_events=len(T))
                 for d_ in sorted(set(dlab)):
                     m = (dlab == d_) & keep_u
                     if m.sum() < MIN_U: continue
+                    for tag, M_ in (("raw", RAW), ("jitter", Z)):
+                        pf = M_[m].mean(0)
+                        for k_, sel in WSEL.items():
+                            rows.append(dict(bb, division=d_, n_units=int(m.sum()), kind="window2",
+                                             correction=tag, stat=k_, lag_ms=np.nan, value=float(pf[sel].mean())))
+                        for k_ in range(nb):
+                            rows.append(dict(bb, division=d_, n_units=int(m.sum()), kind="profile2",
+                                             correction=tag, stat="co", lag_ms=float(t_ms[k_]), value=float(pf[k_])))
                     prof = Z[m].mean(0)
                     hr, tpk, amp = half_rise(prof, t_ms)
                     bd = dict(bb, division=d_, n_units=int(m.sum()))
@@ -138,6 +148,7 @@ def one_session(f):
                                      value=float(Z[i][pre_l].mean() - Z[i][post_l].mean())))
                     for k_, sel in WSEL.items():
                         rows.append(dict(base_u, stat=k_, lag_ms=np.nan, value=float(Z[i][sel].mean())))
+                        rows.append(dict(base_u, kind="unit_raw", stat=k_, lag_ms=np.nan, value=float(RAW[i][sel].mean())))
         if not rows: return stem, "no cell had enough events in every state"
         OUT.mkdir(parents=True, exist_ok=True)
         tmp = OUT / f".tmp_{stem}.parquet"; pd.DataFrame(rows).to_parquet(tmp, index=False); tmp.rename(OUT / f"{stem}.parquet")

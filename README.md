@@ -263,4 +263,11 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   of firing rates; reported per division and per unit (with region, so thalamic nucleus class or any other grouping can be
   applied afterwards) as the profile, its half-rise and peak, and the mean over fixed windows before, at and after the event.
   Writes `outputs/event_drivers/`. Section 10 of `notebooks/key_findings.ipynb`.
+- `scripts/event_predict.py`: whether a single spontaneous cortical event can be told from a matched random moment by what came
+  before it, which the triggered averages of `scripts/event_drivers.py` cannot answer. Each control sits one to three seconds
+  either side of its own event, in the same epoch and clear of every other event, so both share the slow state and only the
+  moment differs; drawn anywhere in the recording instead, controls fall in quiet stretches and every population scores an AUC
+  near 0.9 for that reason alone. Reported per division and per thalamic unit as the area under the ROC curve, the same on a
+  fixed number of units so divisions are comparable, and the fraction of events caught at 5 and 10 per cent false alarms.
+  Writes `outputs/event_predict/`.
 
