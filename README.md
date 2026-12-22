@@ -194,3 +194,11 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
 - `scripts/thalamus_upstate.py`: NREM UP onsets detected from cortex, thalamus, hippocampus or midbrain (rate-scaled silence threshold); unit
   half-rise latencies per definition, per-event rise of the pooled thalamic vs cortical populations, thalamic nucleus classes at UP onsets and
   ends (firing and bursts before DOWN onset); writes `outputs/thalamus_upstate/`. Figure 9 of `notebooks/brain_sequence.ipynb`.
+- `scripts/line_loop.py`: shares of the reproducible directed-weight structure explained by the NREM ranking (line) and the REM theta loop, scored
+  on the same footing with state-matched amounts of data, for all pairs and for distant broad-spiking pairs; writes `outputs/line_loop/`.
+  Figure 10 of `notebooks/brain_sequence.ipynb`.
+- `scripts/rem_episodes.py`: directed weights per stimulus-free gap, grouped into REM and NREM episodes; gap-to-gap agreement of neurons' mean
+  weights and of pair weights within and between episodes; writes `outputs/rem_episodes/`. Figure 10 of `notebooks/brain_sequence.ipynb`.
+- `scripts/transmission_states.py`: putative monosynaptic excitatory and inhibitory links between nearby neurons (sharp 1–4 ms correlogram peak
+  or trough against a partially hollow Gaussian baseline), with spike transmission, relative impact and background per state and per-state
+  detection p-values; writes `outputs/transmission_states/`. Figure 11 of `notebooks/brain_sequence.ipynb`.
