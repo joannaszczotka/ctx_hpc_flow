@@ -227,3 +227,22 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   (a strict order) and its cyclic remainder, the rotation rates of the leading planes of that remainder against the session's theta
   peak, and the matrix used as a dynamical operator whose prediction of the next population step is scored against label-shuffled
   and other-state controls, all cross-validated between halves of the windows; writes `outputs/connectome_flow/`.
+- `scripts/pattern_peaks.py`: spontaneous population-rate peaks as anchors. Per condition it finds the local maxima of the mean
+  z-scored deviation over units (25 ms bins, at least 300 ms apart, scaled by each unit's wake standard deviation), keeps the
+  strongest with the count matched across conditions, and reports the cosine between the pattern at a peak and the pattern Delta
+  later, against the same peaks read on circularly shifted units; also the hold curve for the gain an anchor buys, peak-height
+  bands, and statistics of whether a peak is a discrete event at all (spread, skew and kurtosis of the population signal, height
+  in its own standard deviations, rate of passing three of them against a Gaussian, the uniform share of the deviation, the
+  participation ratio, and how much peaks resemble each other). Writes `outputs/pattern_peaks/`; `CTXFLOW_PEAKS_POP` restricts the
+  population to one division, `CTXFLOW_PEAKS_BIN` sets the bin.
+- `scripts/peak_drivers.py`: what precedes a spontaneous cortical population peak. Peaks are detected from a random half of the
+  cortical units and the peri-peak profile is measured on the other half and on every subcortical division, each unit normalised
+  to its own pre-peak baseline, so that no population is timed at events it helped choose; reports each division's mean profile,
+  its half-rise and peak time, and the per-unit half-rise with region. Writes `outputs/peak_drivers/`.
+- `scripts/spont_cosine.py`: the Disconnection `build_cosine` method applied to stimulus-free activity. Within each state and each
+  region x probe cell of cortical units it finds peak ensembles - local maxima of the fraction of units above their own baseline,
+  or of the mean deviation over units, each required to exceed the 99.9th percentile of the same quantity when every unit is
+  circularly shifted - takes the population vector there as the template, and reports the cosine against that state's own activity
+  as a function of lag, with `shuffle_units` and circular-shift nulls, three baselines and event counts matched across states.
+  Normalisation follows `build_cosine`: no z-scoring and no removal of the mean over units. Writes `outputs/spont_cosine/`.
+
