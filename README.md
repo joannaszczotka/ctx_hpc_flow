@@ -274,4 +274,9 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   against the units of every other probe, one matrix per state, rebuilt from the stored sums exactly as `connectome_flow.py`
   does it and ordered by probe, region and depth. Writes `outputs/pair_matrix_example/`. Section 11 of
   `notebooks/key_findings.ipynb`.
+- `scripts/update_measure_validation.py`: which measures of pattern stability can detect discrete updating at all. Builds
+  synthetic populations whose ground truth is set by hand - a pattern held for a fixed time then replaced, a continuous
+  rotation matched to it at that lag, and no pattern at all - with the same unit counts, rates, binning and per-unit drift as
+  the recordings, and runs every candidate on all three. A measure passes only if it separates discrete from drift and returns
+  nothing on the third. Writes `outputs/update_measure_validation/`.
 
