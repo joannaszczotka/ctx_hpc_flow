@@ -270,4 +270,8 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   near 0.9 for that reason alone. Reported per division and per thalamic unit as the area under the ROC curve, the same on a
   fixed number of units so divisions are comparable, and the fraction of events caught at 5 and 10 per cent false alarms.
   Writes `outputs/event_predict/`.
+- `scripts/pair_matrix_example.py`: the directed weights of one session written unreduced, as the units of one source probe
+  against the units of every other probe, one matrix per state, rebuilt from the stored sums exactly as `connectome_flow.py`
+  does it and ordered by probe, region and depth. Writes `outputs/pair_matrix_example/`. Section 11 of
+  `notebooks/key_findings.ipynb`.
 
