@@ -27,6 +27,7 @@ SESSION, PROBE, REGION = "ANPIX54-Robin_discoflow-day1", "imec0", "MOp"
 RUN, SR = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "sequence_raster"
 OUT = ROOT / "outputs" / "raster_example"
 BIN_MS, SMOOTH_MS, SEP_MS, WANT_S, NULL_PCT, MIN_HZ = 10, 20, 300, 40.0, 99.9, 1.0
+EVOKED_MS, ZOOM_MS = 300, (-100, 300)   # an event within EVOKED_MS of a stimulus onset is counted as stimulus-locked
 STATES = ("W", "R")
 
 
@@ -74,11 +75,48 @@ def main():
         R = smooth(X, sg); co = (R - R.mean(1, keepdims=True)).mean(0) / mra
         cand = find_peaks(np.where(co > 0, co, -np.inf), np.zeros(nb, np.int32), sep, guard)
         st = ti[(ti.ephys_time >= t0) & (ti.ephys_time < t1)]
+        pk = cand[co[cand] >= thr]
+        stim_s = st.ephys_time.to_numpy() - t0
+        # split the events: did a stimulus precede this one, or did it arise on its own?
+        ev_mask = np.zeros(len(pk), bool)
+        for k, q in enumerate(pk):
+            dt = (q * bs) - stim_s
+            ev_mask[k] = bool(np.any((dt >= 0) & (dt <= EVOKED_MS / 1000)))
         out[f"{cond}_X"] = R.astype(np.float32); out[f"{cond}_co"] = co.astype(np.float32)
-        out[f"{cond}_thr"] = thr; out[f"{cond}_pk"] = cand[co[cand] >= thr]
-        out[f"{cond}_stim"] = (st.ephys_time.to_numpy() - t0); out[f"{cond}_t0"] = float(t0); out[f"{cond}_nb"] = nb
+        out[f"{cond}_thr"] = thr; out[f"{cond}_pk"] = pk[~ev_mask]; out[f"{cond}_pk_evoked"] = pk[ev_mask]
+        out[f"{cond}_stim"] = stim_s; out[f"{cond}_t0"] = float(t0); out[f"{cond}_nb"] = nb
+        # zoomed tiles: the strongest spontaneous event, and the ensemble a stimulus produces, on the whole state
+        a_, b_ = int(ZOOM_MS[0] / BIN_MS), int(ZOOM_MS[1] / BIN_MS)
+        allpk = find_peaks(np.where(Da.mean(0) / mra > 0, Da.mean(0) / mra, -np.inf), eida, sep, guard)
+        allco = Da.mean(0) / mra
+        allpk = allpk[(allco[allpk] >= thr) & (allpk + b_ < Ra.shape[1]) & (allpk + a_ >= 0)]
+        if len(allpk):
+            # Event-TRIGGERED AVERAGE over every spontaneous event of the state, so it is on the same footing as the
+            # stimulus-triggered average beside it: both are averages over many events, neither is one noisy instance.
+            W_ = np.stack([Ra[:, q + a_:q + b_] for q in allpk])
+            out[f"{cond}_zoom_spont"] = W_.mean(0).astype(np.float32)
+            out[f"{cond}_zoom_spont_co"] = np.stack([allco[q + a_:q + b_] for q in allpk]).mean(0).astype(np.float32)
+            out[f"{cond}_zoom_spont_n"] = len(allpk)
+        out["zoom_t"] = (np.arange(b_ - a_) + 0.5) * BIN_MS + ZOOM_MS[0]
+        t_on = ti[(ti.state == {"W": "W", "R": "R"}[cond])].ephys_time.to_numpy(float)
+        if len(t_on):
+            seg = []
+            for ton in t_on:
+                A = np.zeros((len(uu), b_ - a_))
+                for j, u in enumerate(uu):
+                    tt = train[u]; x0 = ton + ZOOM_MS[0] / 1000
+                    aa, bb2 = np.searchsorted(tt, [x0, ton + ZOOM_MS[1] / 1000])
+                    if bb2 > aa:
+                        bi = ((tt[aa:bb2] - x0) / bs).astype(int); bi = bi[(bi >= 0) & (bi < b_ - a_)]
+                        np.add.at(A[j], bi, 1.0)
+                seg.append(A)
+            Z = smooth(np.mean(seg, axis=0), sg)
+            out[f"{cond}_zoom_evoked"] = Z.astype(np.float32)
+            out[f"{cond}_zoom_evoked_co"] = ((Z - Ra.mean(1, keepdims=True)).mean(0) / mra).astype(np.float32)
+            out[f"{cond}_zoom_evoked_n"] = len(t_on)
         print(f"{cond}: {len(uu)} units, {out[f'{cond}_hz']:.1f} Hz, {nb * bs:.0f}s shown, "
-              f"{len(out[f'{cond}_pk'])} events, {len(st)} stimuli, "
+              f"{len(out[f'{cond}_pk'])} spontaneous + {len(out[f'{cond}_pk_evoked'])} stimulus-locked events, "
+              f"{len(st)} stimuli shown, {len(t_on)} trials for the evoked tile, "
               f"silent windows {out[f'{cond}_silent_n']}/{out[f'{cond}_windows']}", flush=True)
     OUT.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(OUT / f"{SESSION}_{PROBE}_{REGION}.npz", **out)
