@@ -9,6 +9,9 @@ its own similarity distribution; a state also ends at the end of an epoch. Also 
 mean cosine between bins Delta apart in the same epoch, which measures the same thing without a threshold. This gives:
   hold       mean cosine against the lag between the two bins, per condition
   dwell      distribution of state durations and the update rate (states per second), with the shifted control alongside
+  halves     agreement between two disjoint halves of the units about WHEN the pattern is stable, against lag, with the same
+             from the shifted data. Sharing no units, the two halves cannot be made to agree by any unit's own
+             autocorrelation, which is what the plain similarity curve is made of
   boundary   autocorrelation of the state starts and its 2-12 Hz spectrum: whether the replacement is periodic, and at what rate
   phase      for conditions with theta (R, Wa), the resultant vector length of the hippocampal theta phase at the state starts
              against that of all bins: whether the replacement is clocked by theta
@@ -133,7 +136,7 @@ def one_session(f):
             za = TH.analytic(x, fs, band); PH = (t_0, fs, np.angle(za))
         except Exception:
             pass
-        sd_W = None; ADJ, STORE = {}, {}
+        sd_W = None; ADJ, STORE, SPEC = {}, {}, {}
         for cond, (lo, hi) in EP.items():
             X, eid, tmid = binned_t(tg_, ug_, len(uu), lo, hi, bs, MAXBINS)
             if X is None or X.shape[1] < 200: continue
@@ -145,6 +148,24 @@ def one_session(f):
             Us = unitise(np.stack([np.roll(Z[i], int(rng.integers(Z.shape[1]))) for i in range(Z.shape[0])]))
             same = eid[:-1] == eid[1:]
             adj_s = (Us[:, :-1] * Us[:, 1:]).sum(0)[same]; adj_r = (Uv[:, :-1] * Uv[:, 1:]).sum(0)[same]
+            # v(t).v(t+D) = sum_i z_i(t) z_i(t+D): every term is ONE unit at two times, so the similarity curve is a
+            # weighted sum of single-unit autocorrelations and cannot report ensemble stability. The cross-unit measure is a
+            # SPLIT-HALF AGREEMENT: give each disjoint half of the units its own stability-over-time, and ask whether the two
+            # halves agree about WHEN the pattern is stable. Sharing no units, no unit's own autocorrelation can make them
+            # agree. The lag at which the agreement is largest is the update timescale, with no threshold anywhere.
+            SPEC[cond] = {}
+            hA = rng.permutation(len(uu)); Ah, Bh = hA[: len(uu) // 2], hA[len(uu) // 2:]
+            Zsh = np.stack([np.roll(Z[i], int(rng.integers(Z.shape[1]))) for i in range(Z.shape[0])])
+            UA, UB = unitise(Z[Ah]), unitise(Z[Bh])
+            SA, SB = unitise(Zsh[Ah]), unitise(Zsh[Bh])
+            for lab, (Pa, Pb) in (("real", (UA, UB)), ("shuffled", (SA, SB))):
+                for L2 in range(1, int(400 / BIN_MS) + 1):
+                    m2 = eid[L2:] == eid[:-L2]
+                    if m2.sum() < 200: continue
+                    sa = (Pa[:, L2:] * Pa[:, :-L2]).sum(0)[m2]            # each half's own stability, bin by bin
+                    sb = (Pb[:, L2:] * Pb[:, :-L2]).sum(0)[m2]
+                    if sa.std() < 1e-12 or sb.std() < 1e-12: continue
+                    SPEC[cond].setdefault(lab, []).append((L2 * BIN_MS, float(np.corrcoef(sa, sb)[0, 1]), int(m2.sum())))
             base = dict(session=stem, subject=s, cond=cond, units=len(uu), bins=X.shape[1], dur_s=dur[cond])
             ADJ[cond] = (adj_r, adj_s); STORE[cond] = (Uv, Us, eid, tmid, X.shape[1], base)
         if not STORE: return stem, "no usable conditions"
@@ -152,6 +173,9 @@ def one_session(f):
             adj_r, adj_s = ADJ[cond]
             rows.append(dict(base, kind="adjacent", stat="real_median", value=float(np.median(adj_r)), n=len(adj_r)))
             rows.append(dict(base, kind="adjacent", stat="shuffled_p99", value=float(np.percentile(adj_s, 99)), n=len(adj_s)))
+            for lab, v_ in SPEC.get(cond, {}).items():
+                for lag_, r_, n_ in v_:
+                    rows.append(dict(base, kind="halves_agree", series=lab, stat="r", lag_ms=float(lag_), value=r_, n=n_))
             for L in range(1, int(DWELL_MAX_MS / BIN_MS) + 1):      # spontaneous self-similarity, same code path as the evoked profile
                 if L >= Uv.shape[1]: break
                 m_ = eid[L:] == eid[:-L]
