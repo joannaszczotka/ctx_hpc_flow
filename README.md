@@ -245,4 +245,15 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   circularly shifted - takes the population vector there as the template, and reports the cosine against that state's own activity
   as a function of lag, with `shuffle_units` and circular-shift nulls, three baselines and event counts matched across states.
   Normalisation follows `build_cosine`: no z-scoring and no removal of the mean over units. Writes `outputs/spont_cosine/`.
+- `scripts/dropout_qc.py`: population silences that are one probe's own. Per session, state and probe it counts the 100 ms
+  windows in which that probe's whole population is silent and how often the other probes are silent at the same moment; a
+  silence seen on one probe while the rest of the brain fires is local, and the script reports it without deciding whether it is
+  a recording dropout or local tissue silence. Writes `outputs/dropout_qc/`.
+- `scripts/stim_vs_spont_events.py`: the stimulus-driven counterpart of `scripts/spont_cosine.py`, on the same cells and the same
+  co-activation signal: the peri-stimulus profile per modality and state (never pooled), its peak and peak time, and the bar a
+  spontaneous event has to clear in that state. Writes `outputs/stim_vs_spont_events/`. Section 9 of `notebooks/key_findings.ipynb`.
+- `scripts/raster_example.py`: display data for the Figure 11 raster - one named region x probe group of cortical units on a probe
+  `dropout_qc` never flags, a continuous stretch of wake and of REM spanning several stimulus-free windows so the stimuli are
+  inside them, with the events of `spont_cosine` and the population-silence counts that show the example carries no dropouts.
+  Writes `outputs/raster_example/`.
 

@@ -30,7 +30,10 @@ Two nulls:
                   distributions. Answers whether the match is to THIS ensemble.
   circshift       roll every unit's series by its own random amount. Keeps each unit's own autocorrelation, destroys only
                   co-activation. Answers whether anything survives that single units alone could not produce.
-Output (git-ignored): outputs/spont_cosine/<session>.parquet, long format (cell, cond, baseline, series, lag_ms).
+Each curve is computed twice: on the full vectors, as build_cosine does, and on vectors with the mean over units removed from
+every bin, so that the uniform component - every unit moving together, which carries no information about WHICH units - can be
+told apart from a preserved pattern. The uniform component's share of the vector is reported against lag alongside.
+Output (git-ignored): outputs/spont_cosine/<session>.parquet, long format (cell, cond, baseline, selection, vectors, series, lag_ms).
 Process name ctxflow_spcos:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_spcos -B \\
         scripts/spont_cosine.py --workers 8 > outputs/spont_cosine/run.log 2>&1
@@ -164,12 +167,21 @@ def one_session(f):
                         rows.append(dict(bb, series="meta", stat="peak_coactivation", lag_ms=np.nan, value=float(np.median(st["co"][pk]))))
                         rows.append(dict(bb, series="meta", stat="frac_units_up_at_peak", lag_ms=np.nan,
                                          value=float(np.median(st["frac_up"][pk]))))
-                        Vs = np.stack([np.roll(Vp[i], int(rng.integers(Vp.shape[1]))) for i in range(Vp.shape[0])])
                         perm = rng.permutation(len(uu))
-                        for lab, T_, V_ in (("observed", Vp, Vp), ("shuffle_units", Vp[perm], Vp), ("circshift", Vs, Vs)):
-                            c_ = cos_curve(T_, V_, pk, lags)
-                            for i, L in enumerate(lags):
-                                rows.append(dict(bb, series=lab, stat="cos", lag_ms=float(L * BIN_MS), value=float(c_[i])))
+                        # "full" keeps the uniform component (every unit moving together), as build_cosine does; "demeaned"
+                        # removes it, so only who is up RELATIVE TO THE REST counts. Comparing the two on the SAME events
+                        # separates sustained population elevation from a preserved pattern.
+                        for vlab, Vv in (("full", Vp), ("demeaned", Vp - Vp.mean(0, keepdims=True))):
+                            Vs = np.stack([np.roll(Vv[i], int(rng.integers(Vv.shape[1]))) for i in range(Vv.shape[0])])
+                            for lab, T_, V_ in (("observed", Vv, Vv), ("shuffle_units", Vv[perm], Vv), ("circshift", Vs, Vs)):
+                                c_ = cos_curve(T_, V_, pk, lags)
+                                for i, L in enumerate(lags):
+                                    rows.append(dict(bb, vectors=vlab, series=lab, stat="cos", lag_ms=float(L * BIN_MS), value=float(c_[i])))
+                        # how much of the vector is the uniform component, at the peak and after it
+                        for L in lags[::5]:
+                            M_ = Vp[:, pk + L]; ssq = np.maximum((M_ ** 2).sum(0), 1e-12)
+                            rows.append(dict(bb, vectors="full", series="meta", stat="uniform_frac", lag_ms=float(L * BIN_MS),
+                                             value=float(np.median(len(uu) * M_.mean(0) ** 2 / ssq))))
         if not rows: return stem, "no cell x condition had enough peak ensembles"
         OUT.mkdir(parents=True, exist_ok=True)
         tmp = OUT / f".tmp_{stem}.parquet"; pd.DataFrame(rows).to_parquet(tmp, index=False); tmp.rename(OUT / f"{stem}.parquet")
