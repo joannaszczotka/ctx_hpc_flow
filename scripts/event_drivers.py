@@ -41,6 +41,9 @@ OUT = ROOT / "outputs" / "event_drivers"
 DET_BIN_MS, SMOOTH_MS, SEP_MS, NULL_PCT = 10, 20, 300, 99.9
 BIN_MS, PRE_MS, POST_MS = 5, 400, 200
 BASE_MS, LEAD_MS = (-400, -300), 100
+# Windows reported per unit as well as per division, so the units can be regrouped afterwards - by thalamic nucleus class,
+# cortical layer, waveform - without recomputing the profiles.
+WINDOWS = {"pre_early": (-150, -60), "pre_late": (-60, -10), "at_event": (-10, 20), "post": (20, 100)}
 JIT_MS, JIT_REP = 200, 5
 MIN_U, MIN_CELL_U, MIN_EV, MAX_EV, MIN_HZ = 5, 10, 30, 1500, 1.0
 MIN_BASE_SPK = 0.02   # a unit must average this many spikes per baseline bin to be timed at all
@@ -72,6 +75,7 @@ def one_session(f):
         nb = (PRE_MS + POST_MS) // BIN_MS; t_ms = (np.arange(nb) + 0.5) * BIN_MS - PRE_MS
         bsel = (t_ms >= BASE_MS[0]) & (t_ms < BASE_MS[1])
         pre_l = (t_ms >= -LEAD_MS) & (t_ms < 0); post_l = (t_ms > 0) & (t_ms <= LEAD_MS)
+        WSEL = {k: ((t_ms >= a) & (t_ms < b)) for k, (a, b) in WINDOWS.items()}
         rng = np.random.default_rng(zlib.crc32(stem.encode())); rows = []
         for (rg, pr), uu in cells.items():
             perm = rng.permutation(len(uu)); A = uu[perm[: len(uu) // 2]]; B = uu[perm[len(uu) // 2:]]
@@ -118,6 +122,8 @@ def one_session(f):
                     prof = Z[m].mean(0)
                     hr, tpk, amp = half_rise(prof, t_ms)
                     bd = dict(bb, division=d_, n_units=int(m.sum()))
+                    for k_, sel in WSEL.items():
+                        rows.append(dict(bd, kind="window", stat=k_, lag_ms=np.nan, value=float(prof[sel].mean())))
                     rows.append(dict(bd, kind="latency", stat="half_rise_ms", lag_ms=np.nan, value=hr))
                     rows.append(dict(bd, kind="latency", stat="peak_time_ms", lag_ms=np.nan, value=tpk))
                     rows.append(dict(bd, kind="latency", stat="peak_z", lag_ms=np.nan, value=amp))
@@ -127,8 +133,11 @@ def one_session(f):
                 for i, u in enumerate(held):
                     if not keep_u[i]: continue
                     hr, tpk, amp = half_rise(Z[i], t_ms)
-                    rows.append(dict(bb, kind="unit", division=dlab[i], region=str(reg[u]), stat="lead_index", lag_ms=np.nan,
-                                     value=float(Z[i][pre_l].mean() - Z[i][post_l].mean()), peak_z=amp, peak_time_ms=tpk))
+                    base_u = dict(bb, kind="unit", division=dlab[i], region=str(reg[u]), peak_z=amp, peak_time_ms=tpk)
+                    rows.append(dict(base_u, stat="lead_index", lag_ms=np.nan,
+                                     value=float(Z[i][pre_l].mean() - Z[i][post_l].mean())))
+                    for k_, sel in WSEL.items():
+                        rows.append(dict(base_u, stat=k_, lag_ms=np.nan, value=float(Z[i][sel].mean())))
         if not rows: return stem, "no cell had enough events in every state"
         OUT.mkdir(parents=True, exist_ok=True)
         tmp = OUT / f".tmp_{stem}.parquet"; pd.DataFrame(rows).to_parquet(tmp, index=False); tmp.rename(OUT / f"{stem}.parquet")

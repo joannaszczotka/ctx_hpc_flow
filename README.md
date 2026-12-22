@@ -256,4 +256,11 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   `dropout_qc` never flags, a continuous stretch of wake and of REM spanning several stimulus-free windows so the stimuli are
   inside them, with the events of `spont_cosine` and the population-silence counts that show the example carries no dropouts.
   Writes `outputs/raster_example/`.
+- `scripts/event_drivers.py`: what precedes a spontaneous cortical ensemble event. Events come from a random half of a region x
+  probe cell's cortical units, by the rule of `scripts/spont_cosine.py`, and every other population - the rest of that cell, the
+  rest of cortex and each subcortical division - is timed around them, so nothing is timed at events it helped select. Each
+  profile is jitter corrected by rebuilding it with the event times displaced within 200 ms, which removes the slow co-variation
+  of firing rates; reported per division and per unit (with region, so thalamic nucleus class or any other grouping can be
+  applied afterwards) as the profile, its half-rise and peak, and the mean over fixed windows before, at and after the event.
+  Writes `outputs/event_drivers/`. Section 10 of `notebooks/key_findings.ipynb`.
 
