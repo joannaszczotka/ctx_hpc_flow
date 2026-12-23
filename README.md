@@ -168,6 +168,12 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   travelling event (half-rise against signed distance from the detector) from one spreading outward in either direction
   (against absolute distance); `spans` marks the detector cells that have cortex on both sides, the only ones for which
   the second slope means anything. Shuffled event times give the floor. Writes `outputs/event_flow/`.
+- `scripts/laminar_onset.py`: which cortical layer group moves first, supragranular (1, 2/3) or infragranular (5, 6), compared
+  inside one region x probe population so that only depth differs; layer 4 is left out. Spontaneous events are detected in
+  two folds, one half of each group detecting and the other halves timed, with each group carrying half of the detection
+  signal; stimuli (click, flash, puff, never pooled) are timed around onset over their early response. The groups are timed on
+  equal numbers of units, by half-rise and by the shift that best aligns their profiles; event times shuffled and layer labels
+  permuted give the nulls. Writes `outputs/laminar_onset/`.
 - `scripts/matrix_contrast.py`: block structure of evoked vs spontaneous single-unit matrices per session and stimulus type (share of the
   matrix's sum of squares in the module-block means); used to choose the example matrices; writes `outputs/matrix_contrast/`.
 - `scripts/skew_structure.py`: cross-validated decomposition of the antisymmetric unit x unit weight matrix into planes (eigenvectors of
