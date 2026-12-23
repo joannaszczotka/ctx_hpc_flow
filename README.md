@@ -323,6 +323,10 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
 - `scripts/endogenous_rate_matched.py`: endogenous event rates at an equal number of units: every cortical population of
   `scripts/detect_endogenous_events.py` re-detected from 10 of its units drawn at random ten times, same rule, whole state,
   so that rates can be compared across areas and states directly. Writes `outputs/endogenous_rate_matched/`.
+- `scripts/rem_driver_screen.py`: unit-level screen for drivers of endogenous events. Every unit outside an event's population,
+  anywhere in the brain, tested on its own: its rate in the 150 ms before each event (and after it) minus its baseline, at
+  events against matched control moments (Mann-Whitney, signed z), with a lead index (rise before minus rise after, events
+  minus controls); W and R. Writes `outputs/rem_driver_screen/`.
 - `scripts/event_drivers.py`: what precedes a spontaneous cortical ensemble event. Events come from a random half of a region x
   probe cell's cortical units, by the rule of `scripts/spont_cosine.py`, and every other population - the rest of that cell, the
   rest of cortex and each subcortical division - is timed around them, so nothing is timed at events it helped select. Each
