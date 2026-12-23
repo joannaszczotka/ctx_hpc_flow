@@ -159,6 +159,15 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   from one half of the cortical units, rate-normalised half-rise of the other half), wake stimulus response latency per area and stimulus
   type, and (`--window`) 0-200 ms directed weights between cortical areas oriented anterior -> posterior; writes `outputs/cortical_gradient/`.
   `notebooks/cortical_gradient.ipynb`.
+- `scripts/event_flow.py`: whether a spontaneous cortical ensemble event travels across cortex, and in which direction. The
+  events are those of `scripts/event_drivers.py`; every other cortical area of at least five units is timed around them and
+  its half-rise read off its own population profile. Latency rather than weight is the currency, because the pairwise
+  weights of `scripts/all_pairs.py` shrink in REM across the board and their anterior -> posterior share is the same in
+  every state once each state is divided by its own mean magnitude. Each area carries its Allen CCF anterior-posterior
+  centre (`scripts/allen_area_centres.py`, the atlas and not any individual brain), so two slopes separate a front-to-back
+  travelling event (half-rise against signed distance from the detector) from one spreading outward in either direction
+  (against absolute distance); `spans` marks the detector cells that have cortex on both sides, the only ones for which
+  the second slope means anything. Shuffled event times give the floor. Writes `outputs/event_flow/`.
 - `scripts/matrix_contrast.py`: block structure of evoked vs spontaneous single-unit matrices per session and stimulus type (share of the
   matrix's sum of squares in the module-block means); used to choose the example matrices; writes `outputs/matrix_contrast/`.
 - `scripts/skew_structure.py`: cross-validated decomposition of the antisymmetric unit x unit weight matrix into planes (eigenvectors of
