@@ -2,7 +2,8 @@
 
 Population: ANPIX33-Arvid day 2, RSP on imec3 (the population of Figure 11), fold FOLD of
 `scripts/detect_endogenous_events.py`. In each state the events are ranked by the persistence that the detector stored (held-
-out pattern cosine minus its shifted floor, averaged over 20, 50 and 100 ms); the N_TOP highest and the lowest are kept. For
+out pattern cosine minus its shifted floor, averaged over 20, 50 and 100 ms); the N_TOP highest and the lowest of the events whose whole
++/- WIN_MS window lies inside one stimulus-free epoch are kept. For
 each: the detector half's co-activation and threshold, the spikes of both halves, the held-out units' smoothed rates z-scored
 within the state (the vectors whose cosine defines persistence), and the cosine between the held-out pattern at the event and
 the pattern at every lag from -WIN_MS to +WIN_MS, beside the same on circularly shifted units.
@@ -22,7 +23,7 @@ from spont_cosine import smooth                                           # noqa
 
 STEM, REGION, PROBE, FOLD = "ANPIX33-Arvid_discoflow-day2", "RSP", "imec3", 0
 OUT = ROOT / "outputs" / "persistent_examples"
-N_TOP, WIN_MS, STATES = 2, 300, ("W", "R")
+N_TOP, WIN_MS, STATES = 2, 2000, ("W", "R")
 
 
 def main():
@@ -56,11 +57,14 @@ def main():
         Z = DE.pattern(Xh, sg); V = unitise(Z)
         Vs = unitise(np.stack([np.roll(Z[i], int(rng.integers(Z.shape[1]))) for i in range(len(held))]))
         ev = E[E.cond == st].sort_values("score", ascending=False)
-        picks = [("most", r) for r in list(ev.itertuples())[:N_TOP]] + [("least", list(ev.itertuples())[-1])]
+        def fits(r):                                                      # the whole display window inside one epoch
+            k = int(np.argmin(np.abs(tmid - r.t)))
+            return 0 <= k - L and k + L < len(tmid) and eid[k - L] == eid[k] == eid[k + L]
+        ok = [r for r in ev.itertuples() if fits(r)]
+        picks = [("most", r) for r in ok[:N_TOP]] + [("least", ok[-1])]
+        out[f"{st}_n_fit"] = len(ok)
         for j, (lab, r) in enumerate(picks):
             k = int(np.argmin(np.abs(tmid - r.t)))
-            if k - L < 0 or k + L >= len(tmid) or eid[k - L] != eid[k] or eid[k + L] != eid[k]:
-                continue
             sl = slice(k - L, k + L + 1); key = f"{st}{j}"
             out[f"{key}_label"] = lab; out[f"{key}_t"] = r.t; out[f"{key}_height"] = r.height; out[f"{key}_score"] = r.score
             out[f"{key}_co"] = co[sl]; out[f"{key}_thr"] = thr; out[f"{key}_Z"] = Z[:, sl]
