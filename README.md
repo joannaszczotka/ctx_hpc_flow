@@ -278,6 +278,14 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   `dropout_qc` never flags, a continuous stretch of wake and of REM spanning several stimulus-free windows so the stimuli are
   inside them, with the events of `spont_cosine` and the population-silence counts that show the example carries no dropouts.
   Writes `outputs/raster_example/`.
+- `scripts/detect_endogenous_events.py`: the endogenous (spontaneous) cortical ensemble events, detected once per recording
+  for every analysis that uses them. The rule is the one drawn in Figures 10 and 11: in one region x probe population of
+  cortical units, the co-activation (mean deviation of the units from their own mean rate, over the population's mean
+  rate; 10 ms bins, 20 ms smoothing) passing the 99.9th percentile of the same quantity with every unit circularly
+  shifted, local maxima at least 300 ms apart, stimulus-free windows of W, NREM UP and REM, the whole state. Each
+  population is split into halves in two folds, one half detecting and the other held out, and each event carries the
+  persistence of the held-out pattern (cosine at -50 to +200 ms, beside the shifted-unit floor) together with matched
+  control moments. Writes `outputs/endogenous_events/`.
 - `scripts/event_drivers.py`: what precedes a spontaneous cortical ensemble event. Events come from a random half of a region x
   probe cell's cortical units, by the rule of `scripts/spont_cosine.py`, and every other population - the rest of that cell, the
   rest of cortex and each subcortical division - is timed around them, so nothing is timed at events it helped select. Each
