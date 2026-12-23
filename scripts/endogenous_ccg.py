@@ -17,13 +17,20 @@ five to ten times as many events as REM, so it is capped at W_CAP trials per pop
 draw of controls); in W also a subset as large as REM's, for state comparisons at equal trial numbers. Drivers must fire
 >= MIN_HZ in W and in R. One task per population and fold, so a large session is spread over the workers.
 
+With CTXFLOW_ENDOCCG_WIN=long the trials are [-500, +500) ms (events thinned to 1 s apart) and a 500 ms jitter is added
+(weight over lags 1..250 ms), for drives slower than the default window can hold; written to outputs/endogenous_ccg_long/.
+With CTXFLOW_ENDOCCG_SPLIT=persist the events of each population, fold and state are instead ranked by the persistence
+the detector stored for them (held-out pattern cosine minus its shifted floor, averaged over PERSIST_LAGS) and split at the
+median; each half is a condition of its own (wake halves capped at W_CAP / 2, drawn at random so each keeps its own heights),
+and every row carries its subset's mean height and persistence so a difference in event size can be seen. Written to
+outputs/endogenous_ccg_persist/.
 Output (git-ignored): outputs/endogenous_ccg/<session>__<region>_<probe>_f<fold>.parquet, one row per driver x population x fold x condition x kind x
 subset x L: the driver's directed weight averaged over the targets that fire >= MIN_HZ in those trials.
 Process name ctxflow_endoccg:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_endoccg -B \\
         scripts/endogenous_ccg.py --workers 8 > outputs/endogenous_ccg/run.log 2>&1
 """
-import argparse, sys, time, traceback, zlib
+import argparse, os, sys, time, traceback, zlib
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 import numpy as np
@@ -37,8 +44,14 @@ from transmission_controls import state_epochs                            # noqa
 
 RUN, SR = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "sequence_raster"
 EV = ROOT / "outputs" / "endogenous_events"
-OUT = ROOT / "outputs" / "endogenous_ccg"
+SPLIT = os.environ.get("CTXFLOW_ENDOCCG_SPLIT", "")   # "persist": events only, top vs bottom half by persistence
+LONG = os.environ.get("CTXFLOW_ENDOCCG_WIN", "") == "long"   # +-500 ms trials and a 500 ms jitter as well
+OUT = ROOT / "outputs" / ("endogenous_ccg_persist" if SPLIT == "persist" else "endogenous_ccg_long" if LONG else "endogenous_ccg")
+PERSIST_LAGS = (20, 50, 100)     # persistence score: held-out cosine minus its shifted floor, averaged over these lags (ms)
 T_MS, LS, KEEP_MS, CHUNK = 400, (25, 50, 100, 200), 100, 48
+if LONG:
+    T_MS, LS, KEEP_MS = 1000, (25, 50, 100, 200, 500), 300
+WIN = {**WEIGHT_WIN, 500: 250}   # weight window = half the jitter window, as for the published ones
 MIN_TR, MIN_HZ = 5, 0.5
 W_CAP = 500                      # wake trials per population-fold and kind: the strongest events, a random draw of controls
 CONDS = ("W", "R")
@@ -65,7 +78,7 @@ def ccg_weights(drv, tgt, starts):
     for c in chunks:                                                  # pass 2: raw and jitter terms
         acc.add(D.bin_trials(drv, c, trial_s=T), D.bin_trials(tgt, c, trial_s=T))
     r = acc.result()
-    return {L: directed_weight(r[L], r["lag"], WEIGHT_WIN[L]) for L in LS}, r["fr_a"], r["fr_b"]
+    return {L: directed_weight(r[L], r["lag"], WIN[L]) for L in LS}, r["fr_a"], r["fr_b"]
 
 
 def one_task(f, rg, pr, fold):
@@ -93,8 +106,22 @@ def one_task(f, rg, pr, fold):
         if len(drv) == 0 or len(tgt) == 0:
             return tag, "no drivers or no targets"
         ev = E[(E.region == rg) & (E.probe == pr) & (E.fold == fold)]
-        sets = {}
-        for cond in CONDS:
+        sets, jobs = {}, []
+        if SPLIT == "persist":
+            for cond in CONDS:
+                k = ev[(ev.cond == cond) & (ev.kind == "event")]
+                if len(k) < 2 * MIN_TR:
+                    continue
+                t_all, h = k.t.to_numpy(), k.height.to_numpy()
+                sc = np.mean([k[f"cos_{l}"].to_numpy() - k[f"cos_{l}_floor"].to_numpy() for l in PERSIST_LAGS], axis=0)
+                keep = thin(t_all, h, gap); t, hh, ss = t_all[keep], h[keep], sc[keep]
+                hi_ = ss >= np.median(ss)
+                for name, m in (("persist_hi", hi_), ("persist_lo", ~hi_)):
+                    idx = np.flatnonzero(m)
+                    if cond == "W" and len(idx) > W_CAP // 2:
+                        idx = np.sort(rng.choice(idx, W_CAP // 2, replace=False))
+                    jobs.append((cond, "event", name, t[idx], float(hh[idx].mean()), float(ss[idx].mean())))
+        for cond in (CONDS if SPLIT != "persist" else ()):
             for kind in ("event", "control"):
                 k = ev[(ev.cond == cond) & (ev.kind == kind)]
                 if not len(k):
@@ -106,15 +133,18 @@ def one_task(f, rg, pr, fold):
                 if cond == "W" and len(t) > W_CAP:                    # strongest events / a random draw of controls
                     o = np.sort(np.argsort(-hh, kind="stable")[:W_CAP]); t, hh = t[o], hh[o]
                 sets[(cond, kind)] = (t, hh)
-        if ("R", "event") not in sets or ("W", "event") not in sets:
-            return tag, "no events in one of the states"
-        n_match = len(sets[("R", "event")][0])
-        jobs = []
-        for (cond, kind), (t, hh) in sets.items():
-            jobs.append((cond, kind, "all", t))
-            if cond == "W" and len(t) > n_match:
-                jobs.append((cond, kind, "matched", np.sort(t[np.argsort(-hh, kind="stable")[:n_match]])))
-        for cond, kind, subset, t in jobs:
+        if SPLIT != "persist":
+            if ("R", "event") not in sets or ("W", "event") not in sets:
+                return tag, "no events in one of the states"
+            n_match = len(sets[("R", "event")][0])
+            for (cond, kind), (t, hh) in sets.items():
+                jobs.append((cond, kind, "all", t, float(hh.mean()), np.nan))
+                if cond == "W" and len(t) > n_match:
+                    o = np.argsort(-hh, kind="stable")[:n_match]
+                    jobs.append((cond, kind, "matched", np.sort(t[o]), float(hh[o].mean()), np.nan))
+        if not jobs:
+            return tag, "no events to split"
+        for cond, kind, subset, t, mh, ms in jobs:
             if len(t) < MIN_TR:
                 continue
             W_, fr_d, fr_t = ccg_weights([train[u] for u in drv], [train[u] for u in tgt], np.sort(t - gap / 2))
@@ -126,7 +156,7 @@ def one_task(f, rg, pr, fold):
                 wm = np.where(cnt > 0, np.where(fin, wv, 0.0).sum(1) / np.maximum(cnt, 1), np.nan)
                 rows.append(pd.DataFrame(dict(
                     session=stem, subject=s, pop_region=rg, pop_probe=pr, fold=int(fold), cond=cond, kind=kind,
-                    subset=subset, L=L, n_trials=len(t), n_targets=int(ok_t.sum()), driver=drv,
+                    subset=subset, L=L, n_trials=len(t), n_targets=int(ok_t.sum()), mean_height=mh, mean_persist=ms, driver=drv,
                     driver_region=reg[drv], driver_division=div[drv], driver_probe=probes[drv], fr_driver=fr_d, w=wm)))
         if not rows:
             return tag, "nothing computed"
