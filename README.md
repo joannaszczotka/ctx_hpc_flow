@@ -303,6 +303,10 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   and infragranular units from -500 to +200 ms around events and matched controls (W, NREM UP, REM), and the jitter-
   corrected CCG from supragranular to infragranular units on [-500, +500) ms event and control trials at 25-500 ms jitter,
   pairs within 100 um left out. Writes `outputs/endogenous_laminar/`.
+- `scripts/endogenous_drift.py`: how fast a cortical population's held-out pattern drifts, per state, from 10 ms to 4 s,
+  anchored at endogenous events, at random moments, and at non-event moments whose pattern is as strongly expressed as at
+  the events (quantile-matched length of the demeaned z vector), each beside circularly shifted units. Writes
+  `outputs/endogenous_drift/`.
 - `scripts/event_drivers.py`: what precedes a spontaneous cortical ensemble event. Events come from a random half of a region x
   probe cell's cortical units, by the rule of `scripts/spont_cosine.py`, and every other population - the rest of that cell, the
   rest of cortex and each subcortical division - is timed around them, so nothing is timed at events it helped select. Each
