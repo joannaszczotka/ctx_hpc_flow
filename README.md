@@ -312,6 +312,10 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   moments (and in wake at REM's event count), and per-unit latencies for comparing the order across states. (B) Between
   cortical populations of a session, the asymmetry of their event-time cross-correlation against jittered copies. Writes
   `outputs/endogenous_origin/`.
+- `scripts/leader_cells.py`: one table of held-out units with their latency around their population's endogenous events
+  (from `scripts/endogenous_origin.py`, relative to the population and state median), a leader flag (earliest third of each
+  population and state), layer, waveform class and firing rate. Writes `outputs/leader_cells/`. Section 16 of
+  `notebooks/key_findings.ipynb`.
 - `scripts/event_drivers.py`: what precedes a spontaneous cortical ensemble event. Events come from a random half of a region x
   probe cell's cortical units, by the rule of `scripts/spont_cosine.py`, and every other population - the rest of that cell, the
   rest of cortex and each subcortical division - is timed around them, so nothing is timed at events it helped select. Each
