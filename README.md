@@ -279,4 +279,8 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   rotation matched to it at that lag, and no pattern at all - with the same unit counts, rates, binning and per-unit drift as
   the recordings, and runs every candidate on all three. A measure passes only if it separates discrete from drift and returns
   nothing on the third. Writes `outputs/update_measure_validation/`.
+- `scripts/stim_drivers.py`: what carries a stimulus into cortex, timed the same way `event_drivers.py` times what precedes
+  an internal event, so the two can be put side by side. Per state and modality, never pooled, every division's peri-stimulus
+  profile, half-rise, peak and window means, with trials matched in number across states. No jitter correction and none
+  needed: the stimulus is timed outside the brain. Writes `outputs/stim_drivers/`.
 
