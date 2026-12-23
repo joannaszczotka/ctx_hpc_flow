@@ -293,6 +293,11 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   control) is separated from the ordinary spontaneous lead-lag. Wake and REM, wake capped at 500 trials per
   population-fold with a REM-sized subset for state comparisons. One task per population and fold. Writes
   `outputs/endogenous_ccg/`.
+- `scripts/endogenous_theta.py`: the hippocampal theta phase and amplitude at every endogenous event and matched control
+  moment (scoring 'HC' channel, the session's REM theta peak +/- 2 Hz, every state). Writes `outputs/endogenous_theta/`.
+- `scripts/bert_pwaves.py`: pontine P-waves in REM on ANPIX44-Bert imec2, the one probe squarely in the pons: CAR'd
+  pontine-band mean, 5-30 Hz, troughs below -4 SD of REM, 100 ms apart; NREM judged against REM's bar for selectivity; each
+  P-wave carries its theta phase. Writes `outputs/pwaves/`.
 - `scripts/event_drivers.py`: what precedes a spontaneous cortical ensemble event. Events come from a random half of a region x
   probe cell's cortical units, by the rule of `scripts/spont_cosine.py`, and every other population - the rest of that cell, the
   rest of cortex and each subcortical division - is timed around them, so nothing is timed at events it helped select. Each
