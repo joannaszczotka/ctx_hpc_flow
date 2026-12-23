@@ -11,6 +11,9 @@ units are used here, so neither layer group took part in choosing the events. He
    500 ms (`scripts/endogenous_ccg.py`, long window). Positive weight: the supragranular unit fires first. Pairs closer than
    MIN_SEP_UM in depth are left out. The same on the matched controls, so an event-specific lead (event minus control) can be
    told from the ordinary laminar order; in W also a subset as large as REM's.
+With CTXFLOW_ENDOLAM_PHASE=prepost only the CCG is run, separately on the 400 ms before each event (or control moment) and
+the 400 ms after it, jitter 25-200 ms, events thinned to 400 ms apart, so that a deep-first rise and a superficial-first
+fall are not averaged together; written to outputs/endogenous_laminar_prepost/.
 Output (git-ignored): outputs/endogenous_laminar/<session>.parquet, rows of kind "peth" (one per bin) and "ccg".
 Process name ctxflow_endolam:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_endolam -B \\
@@ -22,7 +25,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-os.environ["CTXFLOW_ENDOCCG_WIN"] = "long"                                 # the +-500 ms trial machinery
+PHASE = os.environ.get("CTXFLOW_ENDOLAM_PHASE", "") == "prepost"   # CCG only, on the windows before and after each event
+if PHASE:
+    os.environ.pop("CTXFLOW_ENDOCCG_WIN", None)                          # 400 ms trials, jitter 25-200 ms
+else:
+    os.environ["CTXFLOW_ENDOCCG_WIN"] = "long"                           # the +-500 ms trial machinery
 os.environ.pop("CTXFLOW_ENDOCCG_SPLIT", None)
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
@@ -30,7 +37,7 @@ import endogenous_ccg as EC                                               # noqa
 from peak_drivers import peri                                             # noqa: E402
 
 RUN, EV, FE = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "endogenous_events", ROOT / "outputs" / "fast_edges"
-OUT = ROOT / "outputs" / "endogenous_laminar"
+OUT = ROOT / "outputs" / ("endogenous_laminar_prepost" if PHASE else "endogenous_laminar")
 SUPRA, INFRA = {"1", "2/3"}, {"5", "6"}
 BIN_MS, PRE_MS, POST_MS, BASE_MS = 5, 500, 200, (-500, -400)
 MIN_LAYER, MIN_SEP_UM, MIN_HZ, MIN_TR = 3, 100.0, 0.5, 5
@@ -79,7 +86,7 @@ def one_session(f):
             ev = E[(E.region == rg) & (E.probe == pr) & (E.fold == fold)]
             pop = dict(session=stem, subject=s, region=rg, probe=pr, fold=int(fold), n_supra=len(sup), n_infra=len(inf))
             # 1. PETH, every event and every control
-            for cond in CONDS_PETH:
+            for cond in (() if PHASE else CONDS_PETH):
                 for kind in ("event", "control"):
                     T = np.sort(ev[(ev.cond == cond) & (ev.kind == kind)].t.to_numpy())
                     if len(T) < MIN_TR:
@@ -108,14 +115,17 @@ def one_session(f):
             for cond, kind, subset, t in jobs:
                 if len(t) < MIN_TR:
                     continue
-                W_, fr_s, fr_i = EC.ccg_weights([train[u] for u in sup], [train[u] for u in inf], np.sort(t - gap / 2))
-                ok = far & (fr_s[:, None] >= MIN_HZ) & (fr_i[None, :] >= MIN_HZ)
-                for L, w in W_.items():
-                    m = ok & np.isfinite(w)
-                    if m.sum() == 0:
-                        continue
-                    rows.append(dict(pop, kind_row="ccg", cond=cond, kind=kind, subset=subset, L=L, n_trials=len(t),
-                                     n_pairs=int(m.sum()), value=float(w[m].mean()), scale=float(np.abs(w[m]).mean())))
+                windows = (("pre", np.sort(t - gap)), ("post", np.sort(t))) if PHASE else (("whole", np.sort(t - gap / 2)),)
+                for phase, starts in windows:
+                    W_, fr_s, fr_i = EC.ccg_weights([train[u] for u in sup], [train[u] for u in inf], starts)
+                    ok = far & (fr_s[:, None] >= MIN_HZ) & (fr_i[None, :] >= MIN_HZ)
+                    for L, w in W_.items():
+                        m = ok & np.isfinite(w)
+                        if m.sum() == 0:
+                            continue
+                        rows.append(dict(pop, kind_row="ccg", phase=phase, cond=cond, kind=kind, subset=subset, L=L,
+                                         n_trials=len(t), n_pairs=int(m.sum()), value=float(w[m].mean()),
+                                         scale=float(np.abs(w[m]).mean())))
         if not rows:
             return stem, "no population with both layer groups among its held-out units"
         OUT.mkdir(parents=True, exist_ok=True)
