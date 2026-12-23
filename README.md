@@ -286,6 +286,13 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   population is split into halves in two folds, one half detecting and the other held out, and each event carries the
   persistence of the held-out pattern (cosine at -50 to +200 ms, beside the shifted-unit floor) together with matched
   control moments. Writes `outputs/endogenous_events/`.
+- `scripts/endogenous_ccg.py`: who leads an endogenous event, by Jia et al.'s jitter-corrected CCG on trials aligned to the
+  events of `scripts/detect_endogenous_events.py` rather than to stimuli. Targets are the held-out half of the event's
+  population, drivers every unit outside it; [-200, +200) ms trials, events thinned so trials do not overlap; PSTH-jitter
+  per state at 25, 50, 100 and 200 ms; the same on the matched control moments, so the event-specific part (event minus
+  control) is separated from the ordinary spontaneous lead-lag. Wake and REM, wake capped at 500 trials per
+  population-fold with a REM-sized subset for state comparisons. One task per population and fold. Writes
+  `outputs/endogenous_ccg/`.
 - `scripts/event_drivers.py`: what precedes a spontaneous cortical ensemble event. Events come from a random half of a region x
   probe cell's cortical units, by the rule of `scripts/spont_cosine.py`, and every other population - the rest of that cell, the
   rest of cortex and each subcortical division - is timed around them, so nothing is timed at events it helped select. Each
