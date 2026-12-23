@@ -262,7 +262,10 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   profile is jitter corrected by rebuilding it with the event times displaced within 200 ms, which removes the slow co-variation
   of firing rates; reported per division and per unit (with region, so thalamic nucleus class or any other grouping can be
   applied afterwards) as the profile, its half-rise and peak, and the mean over fixed windows before, at and after the event.
-  Writes `outputs/event_drivers/`. Section 10 of `notebooks/key_findings.ipynb`.
+  Writes `outputs/event_drivers/`. Section 10 of `notebooks/key_findings.ipynb`. The detector cell holds `2 * MIN_CELL_U`
+  units so that each half keeps `MIN_CELL_U`; `CTXFLOW_EVDRV_CELLU` and `CTXFLOW_EVDRV_OUT` rebuild the cohort at another
+  half-size, into its own directory, for sessions whose cortex is spread over several areas and for testing how much the
+  cohort depends on that size.
 - `scripts/event_predict.py`: whether a single spontaneous cortical event can be told from a matched random moment by what came
   before it, which the triggered averages of `scripts/event_drivers.py` cannot answer. Each control sits one to three seconds
   either side of its own event, in the same epoch and clear of every other event, so both share the slow state and only the

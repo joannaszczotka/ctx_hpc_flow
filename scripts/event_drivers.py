@@ -24,7 +24,7 @@ Process name ctxflow_evdrv:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_evdrv -B \\
         scripts/event_drivers.py --workers 8 > outputs/event_drivers/run.log 2>&1
 """
-import argparse, sys, time, traceback, zlib
+import argparse, os, sys, time, traceback, zlib
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 import numpy as np
@@ -38,7 +38,7 @@ from spont_cosine import smooth, find_peaks, MAXBINS                      # noqa
 from peak_drivers import peri, half_rise                                  # noqa: E402
 
 RUN, SR = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "sequence_raster"
-OUT = ROOT / "outputs" / "event_drivers"
+OUT = ROOT / "outputs" / os.environ.get("CTXFLOW_EVDRV_OUT", "event_drivers")
 DET_BIN_MS, SMOOTH_MS, SEP_MS, NULL_PCT = 10, 20, 300, 99.9
 BIN_MS, PRE_MS, POST_MS = 5, 400, 200
 BASE_MS, LEAD_MS = (-400, -300), 100
@@ -47,6 +47,10 @@ BASE_MS, LEAD_MS = (-400, -300), 100
 WINDOWS = {"pre_early": (-150, -60), "pre_late": (-60, -10), "at_event": (-10, 20), "post": (20, 100)}
 JIT_MS, JIT_REP = 200, 5
 MIN_U, MIN_CELL_U, MIN_EV, MAX_EV, MIN_HZ = 5, 10, 30, 1500, 1.0
+# The detector cell must hold 2 * MIN_CELL_U units so that each half still has MIN_CELL_U. Sessions whose cortex is
+# spread thinly over several areas can miss that by a unit or two, which costs the whole session; CTXFLOW_EVDRV_CELLU
+# and CTXFLOW_EVDRV_OUT rerun the cohort at another half-size, into its own directory, so the two can be compared.
+MIN_CELL_U = int(os.environ.get("CTXFLOW_EVDRV_CELLU", MIN_CELL_U))
 MIN_BASE_SPK = 0.02   # a unit must average this many spikes per baseline bin to be timed at all
 CONDS = ("W", "Nup", "R")
 
