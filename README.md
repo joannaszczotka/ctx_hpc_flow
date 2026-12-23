@@ -298,6 +298,11 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
 - `scripts/bert_pwaves.py`: pontine P-waves in REM on ANPIX44-Bert imec2, the one probe squarely in the pons: CAR'd
   pontine-band mean, 5-30 Hz, troughs below -4 SD of REM, 100 ms apart; NREM judged against REM's bar for selectivity; each
   P-wave carries its theta phase. Writes `outputs/pwaves/`.
+- `scripts/endogenous_laminar.py`: whether the superficial layers of a population move before its deep layers at an
+  endogenous event, using only the held-out half of each population: the baseline-scaled firing of held-out supragranular
+  and infragranular units from -500 to +200 ms around events and matched controls (W, NREM UP, REM), and the jitter-
+  corrected CCG from supragranular to infragranular units on [-500, +500) ms event and control trials at 25-500 ms jitter,
+  pairs within 100 um left out. Writes `outputs/endogenous_laminar/`.
 - `scripts/event_drivers.py`: what precedes a spontaneous cortical ensemble event. Events come from a random half of a region x
   probe cell's cortical units, by the rule of `scripts/spont_cosine.py`, and every other population - the rest of that cell, the
   rest of cortex and each subcortical division - is timed around them, so nothing is timed at events it helped select. Each
