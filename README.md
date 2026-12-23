@@ -307,6 +307,11 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   anchored at endogenous events, at random moments, and at non-event moments whose pattern is as strongly expressed as at
   the events (quantile-matched length of the demeaned z vector), each beside circularly shifted units. Writes
   `outputs/endogenous_drift/`.
+- `scripts/endogenous_origin.py`: where endogenous events start. (A) Within a population, the latency of every held-out unit
+  around the events (centre of mass of its rise above baseline), the split-half reliability of that order against control
+  moments (and in wake at REM's event count), and per-unit latencies for comparing the order across states. (B) Between
+  cortical populations of a session, the asymmetry of their event-time cross-correlation against jittered copies. Writes
+  `outputs/endogenous_origin/`.
 - `scripts/event_drivers.py`: what precedes a spontaneous cortical ensemble event. Events come from a random half of a region x
   probe cell's cortical units, by the rule of `scripts/spont_cosine.py`, and every other population - the rest of that cell, the
   rest of cortex and each subcortical division - is timed around them, so nothing is timed at events it helped select. Each
