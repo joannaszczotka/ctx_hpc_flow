@@ -6,7 +6,9 @@ its own. Events and matched control moments are those of `scripts/detect_endogen
 For each unit, population, fold and state: per event, the unit's rate in PRE_MS minus its rate in BASE_MS (both before the
 event), and the same for POST_MS after it; the events against the control moments by a two-sided Mann-Whitney test, reported as a signed z (positive: higher before
 events) and as the difference of the two means in Hz; the same after the event (z_post), and lead_hz = (before - after)
-at events minus the same at control moments, positive for a unit that rises before the event more than after it. Units firing below MIN_HZ in the state are not tested.
+at events minus the same at control moments, positive for a unit that rises before the event more than after it. Units firing below MIN_HZ in the state are not tested. Each row also carries a latency (half-rise and centre of mass of the
+excess firing at events over control moments), and the event population's own held-out units are included
+(in_population) as the reference for when the population itself fires.
 Output (git-ignored): outputs/rem_driver_screen/<session>.parquet, one row per unit x population x fold x state.
 Process name ctxflow_remscreen:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_remscreen -B \\
@@ -22,10 +24,14 @@ from scipy.stats import mannwhitneyu
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 from transmission_controls import state_epochs                            # noqa: E402
+from peak_drivers import peri                                             # noqa: E402
 
 RUN, EV, SR = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "endogenous_events", ROOT / "outputs" / "sequence_raster"
 OUT = ROOT / "outputs" / "rem_driver_screen"
 PRE_MS, POST_MS, BASE_MS, MIN_HZ, MIN_EV = (-150, -10), (10, 150), (-500, -300), 0.5, 10
+# Latency: the unit's firing around events minus around control moments, PETH_PRE..PETH_POST ms in PETH_BIN bins; the time it
+# reaches half its peak (searched in LAT_WIN) and the centre of mass of its positive part in LAT_WIN.
+PETH_PRE, PETH_POST, PETH_BIN, LAT_WIN = 500, 300, 10, (-300, 200)
 CONDS = ("W", "R")
 
 
@@ -49,8 +55,24 @@ def one_session(f):
         rate = {c: np.array([float(np.sum(np.searchsorted(t, hi) - np.searchsorted(t, lo))) for t in train])
                    / max(float(np.sum(hi - lo)), 1e-9) for c, (lo, hi) in EP.items()}
         rows = []
-        for (rg, pr, fold), _ in UT.groupby(["region", "probe", "fold"]):
+        nbp = (PETH_PRE + PETH_POST) // PETH_BIN; tp = (np.arange(nbp) + 0.5) * PETH_BIN - PETH_PRE
+        lw = (tp >= LAT_WIN[0]) & (tp <= LAT_WIN[1])
+
+        def latency(tr, Te, Tc):
+            pe = peri(tr, Te, PETH_PRE / 1000, PETH_POST / 1000, PETH_BIN / 1000, nbp) / len(Te)
+            pc = peri(tr, Tc, PETH_PRE / 1000, PETH_POST / 1000, PETH_BIN / 1000, nbp) / len(Tc)
+            ex = np.convolve((pe - pc) / (PETH_BIN / 1000), np.ones(3) / 3, mode="same")
+            w = ex[lw]; tw = tp[lw]; k = int(np.argmax(w))
+            if w[k] <= 0:
+                return np.nan, np.nan, float(w[k])
+            below = np.flatnonzero(w[:k + 1] < w[k] / 2)
+            half = float(tw[below[-1] + 1]) if len(below) else np.nan
+            pos = np.clip(w, 0, None)
+            return half, float((tw * pos).sum() / pos.sum()), float(w[k])
+
+        for (rg, pr, fold), utf in UT.groupby(["region", "probe", "fold"]):
             pop = set(UT[(UT.region == rg) & (UT.probe == pr)].unit.astype(int))
+            held = set(utf[utf.role == "held"].unit.astype(int))
             ev = E[(E.region == rg) & (E.probe == pr) & (E.fold == fold)]
             for cond in EP:
                 Te = np.sort(ev[(ev.cond == cond) & (ev.kind == "event")].t.to_numpy())
@@ -58,7 +80,8 @@ def one_session(f):
                 if min(len(Te), len(Tc)) < MIN_EV:
                     continue
                 for u in range(len(probes)):
-                    if u in pop or rate[cond][u] < MIN_HZ:
+                    is_held = u in held
+                    if (u in pop and not is_held) or rate[cond][u] < MIN_HZ:
                         continue
                     tr = train[u]
                     de = window_rate(tr, Te, *PRE_MS) - window_rate(tr, Te, *BASE_MS)
@@ -74,10 +97,12 @@ def one_session(f):
                     zp = (Up - n1 * n2 / 2) / np.sqrt(n1 * n2 * (n1 + n2 + 1) / 12)
                     # lead: within the events, the rise before minus the rise after (paired over events)
                     lead = float(np.mean(de - pe) - np.mean(dc - pc))
+                    lat_half, lat_com, peak = latency(tr, Te, Tc)
                     rows.append(dict(session=stem, subject=s, pop_region=rg, pop_probe=pr, fold=int(fold), cond=cond, unit=u,
                                      region=str(reg[u]), division=str(div[u]), probe=str(probes[u]), rate=float(rate[cond][u]),
                                      n_events=n1, n_controls=n2, effect_hz=float(de.mean() - dc.mean()), z=float(zz), p=float(p),
-                                     effect_post_hz=float(pe.mean() - pc.mean()), z_post=float(zp), lead_hz=lead))
+                                     effect_post_hz=float(pe.mean() - pc.mean()), z_post=float(zp), lead_hz=lead,
+                                     lat_half_ms=lat_half, lat_com_ms=lat_com, peak_excess_hz=peak, in_population=is_held))
         if not rows:
             return stem, "nothing computed"
         OUT.mkdir(parents=True, exist_ok=True)
