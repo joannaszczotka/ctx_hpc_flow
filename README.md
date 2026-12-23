@@ -316,6 +316,10 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   (from `scripts/endogenous_origin.py`, relative to the population and state median), a leader flag (earliest third of each
   population and state), layer, waveform class and firing rate. Writes `outputs/leader_cells/`. Section 16 of
   `notebooks/key_findings.ipynb`.
+- `scripts/exogenous_leaders.py`: whether the cells that lead endogenous events also lead stimulus responses: for the same
+  held-out units, the latency of each unit's response to click, flash and puff (centre of mass of its firing above baseline
+  in the first 150 ms, the measure of `scripts/endogenous_origin.py`), wake and REM trials, with the split-half reliability
+  of the evoked order. Writes `outputs/exogenous_leaders/`.
 - `scripts/event_drivers.py`: what precedes a spontaneous cortical ensemble event. Events come from a random half of a region x
   probe cell's cortical units, by the rule of `scripts/spont_cosine.py`, and every other population - the rest of that cell, the
   rest of cortex and each subcortical division - is timed around them, so nothing is timed at events it helped select. Each
