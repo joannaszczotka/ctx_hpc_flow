@@ -174,6 +174,13 @@ the second contrast), measured with the directed jitter-corrected CCG weights of
   signal; stimuli (click, flash, puff, never pooled) are timed around onset over their early response. The groups are timed on
   equal numbers of units, by half-rise and by the shift that best aligns their profiles; event times shuffled and layer labels
   permuted give the nulls. Writes `outputs/laminar_onset/`.
+- `scripts/laminar_ccg.py`: directed coupling between cortical layers. The Jia et al. weight of every pair of one supragranular
+  (1, 2/3) and one infragranular (5, 6) unit inside the same region x probe population, stimulus-free, per state and at 25, 50
+  and 200 ms jitter, rebuilt from the stored block sums of `scripts/all_pairs.py` (memory-mapped, only the needed pair columns
+  read). Reported as the share of the population's coupling that runs deep -> superficial, normalised by the mean absolute
+  weight of every pair in the population so that REM's global shrinkage and the layer labels both drop out; all units and
+  broad-spiking pairs only; pairs within 100 um left out; fifty layer-label permutations per population as the null.
+  Writes `outputs/laminar_ccg/`.
 - `scripts/matrix_contrast.py`: block structure of evoked vs spontaneous single-unit matrices per session and stimulus type (share of the
   matrix's sum of squares in the module-block means); used to choose the example matrices; writes `outputs/matrix_contrast/`.
 - `scripts/skew_structure.py`: cross-validated decomposition of the antisymmetric unit x unit weight matrix into planes (eigenvectors of
