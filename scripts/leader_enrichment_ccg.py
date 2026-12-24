@@ -16,7 +16,11 @@ when that fraction is higher at events. Conditions W, Nup and R; wake and NREM a
 a random draw of controls), and also given a subset as large as REM's, for comparisons between states at equal trial numbers.
 With CTXFLOW_LEADER_SPLIT=persist only the more persistent half of each state's events is used (ranked, after thinning, by the
 persistence the detector stored: held-out pattern cosine minus its shifted floor, averaged over PERSIST_LAGS), against the same
-number of control moments; written to outputs/leader_ccg_persist/. Every row carries its trial set's mean height and persistence.
+number of control moments; written to outputs/leader_ccg_persist/. With CTXFLOW_LEADER_SPLIT=decay the events of each state are
+split at the median of the decay score of `scripts/endogenous_persistence.py` (cosine retention minus its unit-shuffle floor,
+averaged over DECAY_LAGS) into slow- and fast-decaying halves, matched in height (decay_sets), and each is run against the same
+number of control moments (kinds slow, fast, control); written to outputs/leader_ccg_decay/. Every row carries its trial set's
+mean height and persistence (the decay score in the decay mode).
 Output (git-ignored): outputs/leader_ccg/<session>__<region>_<probe>_f<fold>.parquet, one row per driver x population x fold x
 condition x kind x subset x L.
 Process name ctxflow_leaderccg:
@@ -36,10 +40,11 @@ from flowccg.jitter_ccg import MultiCCGAccumulator, directed_weight, WEIGHT_WIN 
 from transmission_controls import state_epochs                            # noqa: E402
 
 RUN, SR = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "sequence_raster"
-SPLIT = os.environ.get("CTXFLOW_LEADER_SPLIT", "")   # "persist": the more persistent half of each state's events
-EV = ROOT / "outputs" / "endogenous_events"
-OUT = ROOT / "outputs" / ("leader_ccg_persist" if SPLIT == "persist" else "leader_ccg")
+SPLIT = os.environ.get("CTXFLOW_LEADER_SPLIT", "")   # "persist": more persistent half; "decay": slow vs fast decay
+EV, PERS = ROOT / "outputs" / "endogenous_events", ROOT / "outputs" / "endogenous_persistence"
+OUT = ROOT / "outputs" / {"persist": "leader_ccg_persist", "decay": "leader_ccg_decay"}.get(SPLIT, "leader_ccg")
 PERSIST_LAGS = (20, 50, 100)
+DECAY_LAGS, N_HBIN = tuple(range(100, 301, 25)), 5
 T_MS, LS, KEEP_MS, CHUNK = 400, (50, 200), 100, 48
 MIN_TR, MIN_HZ, CAP, Z_LEAD = 5, 0.5, 500, 1.645
 CONDS = ("W", "Nup", "R")
@@ -80,6 +85,39 @@ def leader_scores(drv, tgt, starts):
     return out, r["fr_a"], int(ok.sum())
 
 
+def decay_sets(ev, cond, pkey, gap, rng):
+    """Slow- and fast-decaying events of one state, matched in height, and as many control moments; None if too few.
+
+    Events are thinned as usual, ranked by their decay score and split at the median; within each of N_HBIN height
+    quantile bins the larger group is subsampled to the smaller, so the two groups share one height distribution. Every
+    trial set is then drawn at random to a common size (h_ is random, so 'strongest first' below is a random draw)."""
+    k = ev[(ev.cond == cond) & (ev.kind == "event")]; c = ev[(ev.cond == cond) & (ev.kind == "control")]
+    if len(k) < 2 * MIN_TR or len(c) < MIN_TR:
+        return None
+    keep = thin(k.t.to_numpy(), k.height.to_numpy(), gap)
+    t, hh = k.t.to_numpy()[keep], k.height.to_numpy()[keep]
+    P = np.array([pkey.get((cond, "event", x), np.nan) for x in t]); ok = np.isfinite(P); t, hh, P = t[ok], hh[ok], P[ok]
+    if len(t) < 2 * MIN_TR:
+        return None
+    slow = P >= np.median(P)
+    edges = np.unique(np.quantile(hh, np.linspace(0, 1, N_HBIN + 1)))
+    b = np.clip(np.searchsorted(edges, hh, side="right") - 1, 0, max(len(edges) - 2, 0))
+    pick = {True: [], False: []}
+    for j in np.unique(b):
+        i_s, i_f = np.flatnonzero((b == j) & slow), np.flatnonzero((b == j) & ~slow); m = min(len(i_s), len(i_f))
+        pick[True] += list(rng.choice(i_s, m, replace=False)); pick[False] += list(rng.choice(i_f, m, replace=False))
+    kc = thin(c.t.to_numpy(), rng.random(len(c)), gap); tc, hc = c.t.to_numpy()[kc], c.height.to_numpy()[kc]
+    Pc = np.array([pkey.get((cond, "control", x), np.nan) for x in tc])
+    n = min(len(pick[True]), len(tc), CAP)
+    if n < MIN_TR:
+        return None
+    out = {}
+    for kind, idx in (("slow", np.array(pick[True])), ("fast", np.array(pick[False]))):
+        idx = np.sort(rng.choice(idx, n, replace=False)); out[(cond, kind)] = (t[idx], rng.random(n), hh[idx], P[idx])
+    o = np.sort(rng.choice(len(tc), n, replace=False)); out[(cond, "control")] = (tc[o], rng.random(n), hc[o], Pc[o])
+    return out
+
+
 def one_task(f, rg, pr, fold):
     t0 = time.time(); stem = f.stem; s, e = stem.split("_"); tag = f"{stem}__{rg}_{pr}_f{fold}"
     try:
@@ -99,7 +137,15 @@ def one_task(f, rg, pr, fold):
         tgt = np.sort(ut[ut.role == "held"].unit.astype(int).to_numpy())
         ev = E[(E.region == rg) & (E.probe == pr) & (E.fold == fold)]
         sets = {}
+        if SPLIT == "decay":
+            PT = pd.read_parquet(PERS / f"{stem}.parquet")
+            PT = PT[(PT.region == rg) & (PT.probe == pr) & (PT.fold == fold)]
+            pv = np.nanmean(np.stack([(PT[f"cos_{l}"] - PT[f"floor_{l}"]).to_numpy() for l in DECAY_LAGS]), axis=0)
+            pkey = {(c, k, t): p for c, k, t, p in zip(PT.cond, PT.kind, PT.t, pv)}
         for cond in EP:
+            if SPLIT == "decay":
+                sets.update(decay_sets(ev, cond, pkey, gap, rng) or {})
+                continue
             pair = []
             for kind in ("event", "control"):
                 k = ev[(ev.cond == cond) & (ev.kind == kind)]
@@ -117,9 +163,10 @@ def one_task(f, rg, pr, fold):
                 continue
             for kind, (t, h_, hh, ps) in zip(("event", "control"), pair):  # equal numbers: strongest events, random controls
                 o = np.sort(np.argsort(-h_, kind="stable")[:n]); sets[(cond, kind)] = (t[o], h_[o], hh[o], ps[o])
-        if ("R", "event") not in sets:
+        ref = "slow" if SPLIT == "decay" else "event"
+        if ("R", ref) not in sets:
             return tag, "no REM events"
-        n_r = len(sets[("R", "event")][0]); jobs = []
+        n_r = len(sets[("R", ref)][0]); jobs = []
         for (cond, kind), (t, h_, hh, ps) in sets.items():
             jobs.append((cond, kind, "all", t, hh, ps))
             if cond != "R" and len(t) > n_r:
