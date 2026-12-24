@@ -3,7 +3,7 @@ division, two source regions per page (`scripts/brain_graph_atlas.py`: each sour
 column per state).
 
 Order: spontaneous, flash, click, puff at 200 ms jitter, then at 25 ms; then endogenous events, their matched random moments, persistent
-endogenous events and theirs at 200 ms, then at 25 ms; within each, thalamus, cortex, hippocampus, midbrain. --part base / events draws
+endogenous events and theirs at 200 ms, then at 25 ms; within each, cortex, thalamus, hippocampus, midbrain. --part base / events draws
 one part (pages numbered as in the whole), --front the cover, explanation and contents; pdfunite joins them. Sources: regions of the division with >= MIN_EDGES
 connections to other regions in every state (recorded in >= MIN_MICE mice), at most MAX_SEEDS per division, most mice first.
 Output (git-ignored): outputs/brain_graph_atlas/brain_graph_atlas.pdf
@@ -33,7 +33,7 @@ RULE = "top1"
 CONDS = [("base", "free", "Spontaneous"), ("base", "flash", "Flash"), ("base", "click", "Click"), ("base", "puff", "Puff"),
          ("ev", "events", "Endogenous events"), ("ev", "events_ctrl", "Random moments matched to the endogenous events"),
          ("ev", "events_persist", "Persistent endogenous events"), ("ev", "events_persist_ctrl", "Random moments matched to the persistent events")]
-DIVS = [("TH", "Thalamus"), ("Isocortex", "Cortex"), ("HPF", "Hippocampus"), ("MB", "Midbrain")]
+DIVS = [("Isocortex", "Cortex"), ("TH", "Thalamus"), ("HPF", "Hippocampus"), ("MB", "Midbrain")]
 SUB = "Who drives whom across the mouse brain in wake, NREM and REM sleep"
 TAG = "Directed spike-timing connections between simultaneously recorded single units  ·  all mice in one Allen atlas space"
 BODY = [
