@@ -14,10 +14,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
-from matplotlib.colors import to_rgb
+from matplotlib.colors import LinearSegmentedColormap, to_rgb
+from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from matplotlib.lines import Line2D
 from matplotlib.patches import Arc, Circle
 import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import brain_graph_atlas as BG                                            # noqa: E402
@@ -179,6 +181,63 @@ def _key(fig):
     ax.scatter(*src, s=30, color="#111111", lw=0, zorder=4)
 
 
+def _outline(ax, SH, **kw):
+    """The brain's silhouette as seen in this view: the outline of the projected shell, drawn on a sagittal plane so it projects
+    exactly onto that outline."""
+    from scipy import ndimage
+    from skimage.measure import find_contours
+    from mpl_toolkits.mplot3d import proj3d
+    M = ax.get_proj(); x, y, _ = proj3d.proj_transform(SH[:, 0], SH[:, 1], SH[:, 2], M)
+    n = 400; x0, y0 = x.min(), y.min(); sx, sy = (x.max() - x0) * 1.06, (y.max() - y0) * 1.06; x0 -= 0.03 * sx; y0 -= 0.03 * sy
+    img = np.zeros((n, n), bool); img[((y - y0) / sy * (n - 1)).astype(int), ((x - x0) / sx * (n - 1)).astype(int)] = True
+    img = ndimage.binary_fill_holes(ndimage.binary_closing(img, iterations=5))
+    c = max(find_contours(ndimage.gaussian_filter(img.astype(float), 2.5), 0.5), key=len)
+    px, py = c[:, 1] / (n - 1) * sx + x0, c[:, 0] / (n - 1) * sy + y0; yc = SH[:, 1].mean(); out = []
+    for u, w in zip(px, py):                                     # the point of the plane ML = yc that projects to (u, w)
+        A = np.array([[M[0, 0] - u * M[3, 0], M[0, 2] - u * M[3, 2]], [M[1, 0] - w * M[3, 0], M[1, 2] - w * M[3, 2]]])
+        r = -np.array([(M[0, 1] - u * M[3, 1]) * yc + M[0, 3] - u * M[3, 3], (M[1, 1] - w * M[3, 1]) * yc + M[1, 3] - w * M[3, 3]])
+        X, Z = np.linalg.solve(A, r); out.append((X, yc, Z))
+    out = np.array(out); ax.plot(out[:, 0], out[:, 1], out[:, 2], **kw)
+
+
+def cover_page(pdf):
+    """All mice in one atlas space, one brain per state: every connection of the spontaneous 200 ms set, red at the unit that fires
+    first and blue at the one that fires second; units coloured from driven (blue) to driver (red) by their own connections, sized by
+    their number."""
+    BU, PA, _ = BG.units(); shl = np.load(BG.OUT / "brain_graph" / "shell.npy"); SH = np.c_[shl[:, 0], shl[:, 2], -shl[:, 1]]
+    E = BG.edge_set("slow", "free"); CM = LinearSegmentedColormap.from_list("rb", [BG.BLUE, "#dcdcdc", BG.RED])
+    LO, HI = SH.min(0) - 0.1, SH.max(0) + 0.1; S, XC = 5.0, 0.6
+    fig = plt.figure(figsize=PAGE)
+    fig.add_artist(Line2D([0.08, 0.135], [0.955, 0.955], color=BG.RED, lw=4, solid_capstyle="butt"))
+    fig.add_artist(Line2D([0.135, 0.19], [0.955, 0.955], color=BG.BLUE, lw=4, solid_capstyle="butt"))
+    fig.text(0.077, 0.94, "Brain-wide graph atlas", fontsize=40, fontweight="bold", color=INK, va="top")
+    fig.text(0.08, 0.875, SUB, fontsize=15.5, color="0.32", va="top")
+    for st, yc in zip(BG.STATES, (0.715, 0.46, 0.205)):
+        ax = fig.add_axes([XC - S / 17, yc - S / 22, S / 8.5, S / 11], projection="3d"); ax.set_proj_type("persp", focal_length=0.6)
+        ax.computed_zorder = False; ax.set_facecolor("none"); ax.patch.set_alpha(0)
+        ax.set_xlim(LO[0], HI[0]); ax.set_ylim(LO[1], HI[1]); ax.set_zlim(LO[2], HI[2])
+        ax.set_box_aspect(tuple(HI - LO), zoom=1.02); ax.view_init(elev=14.0, azim=-66.0); ax.set_axis_off()
+        _outline(ax, SH, color="0.55", lw=0.7, alpha=0.9, solid_joinstyle="round")
+        ax.scatter(SH[:, 0], SH[:, 1], SH[:, 2], s=0.7, color="0.6", alpha=0.45, lw=0, depthshade=False, rasterized=True)
+        k = E[E.state == st]; a, b = PA[k.a.to_numpy()], PA[k.b.to_numpy()]; m = (a + b) / 2; ok = np.isfinite(a).all(1) & np.isfinite(b).all(1)
+        seg = np.concatenate([np.stack([a[ok], m[ok]], 1), np.stack([m[ok], b[ok]], 1)])
+        col = np.array([BG.RED] * int(ok.sum()) + [BG.BLUE] * int(ok.sum())); o = np.random.default_rng(0).permutation(len(seg))
+        ax.add_collection3d(Line3DCollection(seg[o], colors=col[o], linewidths=0.3, alpha=0.07, rasterized=True))
+        out_ = np.bincount(k.a, minlength=len(PA)); in_ = np.bincount(k.b, minlength=len(PA)); deg = out_ + in_; v = deg > 0
+        di = np.where(v, (out_ - in_) / np.maximum(deg, 1), np.nan); o = np.argsort(deg[v]); P = PA[v][o]
+        ax.scatter(P[:, 0], P[:, 1], P[:, 2], s=1.2 + 14 * np.sqrt(deg[v][o] / deg.max()), c=di[v][o], cmap=CM, vmin=-1, vmax=1, lw=0,
+                   depthshade=False, rasterized=True)
+        ax.set_xlim(LO[0], HI[0]); ax.set_ylim(LO[1], HI[1]); ax.set_zlim(LO[2], HI[2])
+        fig.text(0.08, yc + 0.01, BG.SNAME[st], color=BG.SCOL[st], fontsize=19, fontweight="bold", va="center")
+    ax = fig.add_axes([0.08, 0.098, 0.16, 0.009]); g = np.linspace(-1, 1, 256)[None]; ax.imshow(g, cmap=CM, aspect="auto"); ax.axis("off")
+    fig.text(0.08, 0.091, "driven", fontsize=7.4, color=MUTE, va="top"); fig.text(0.24, 0.091, "driver", fontsize=7.4, color=MUTE, va="top", ha="right")
+    fig.text(0.08, 0.115, "units", fontsize=7.4, color=MUTE, va="bottom")
+    fig.add_artist(Line2D([0.08, 0.16], [0.066, 0.066], color=BG.RED, lw=1.6, solid_capstyle="butt"))
+    fig.add_artist(Line2D([0.16, 0.24], [0.066, 0.066], color=BG.BLUE, lw=1.6, solid_capstyle="butt"))
+    fig.text(0.08, 0.059, "fires first", fontsize=7.4, color=MUTE, va="top"); fig.text(0.24, 0.059, "fires second", fontsize=7.4, color=MUTE, va="top", ha="right")
+    pdf.savefig(fig, dpi=300); plt.close(fig)
+
+
 def title_page(pdf):
     fig = plt.figure(figsize=PAGE)
     fig.add_artist(Line2D([0.08, 0.125], [0.952, 0.952], color=BG.RED, lw=3.2, solid_capstyle="butt"))
@@ -191,7 +250,7 @@ def title_page(pdf):
     fig.add_artist(Line2D([0.08, 0.92], [0.632, 0.632], color=HAIR, lw=0.6))
     F = Flow(fig, [(0.08, 0.40), (0.52, 0.40)], 0.61, 0.05)
     F.run(BODY)
-    footer(fig, 1); pdf.savefig(fig); plt.close(fig)
+    footer(fig, 2); pdf.savefig(fig); plt.close(fig)
 
 
 def contents_page(pdf, toc):
@@ -223,7 +282,7 @@ def contents_page(pdf, toc):
             y -= rh; fig.add_artist(Line2D([0.08, 0.92], [y + 0.004, y + 0.004], color="0.9", lw=0.4))
         y -= 0.04
     fig.text(0.08, y, "–  no region of the division meets the source rule", fontsize=7.4, color=MUTE, va="top")
-    footer(fig, 2); pdf.savefig(fig); plt.close(fig)
+    footer(fig, 3); pdf.savefig(fig); plt.close(fig)
 
 
 def footer(fig, page):
@@ -264,16 +323,17 @@ def main():
     ap.add_argument("--front", action="store_true", help="title and contents pages only"); a = ap.parse_args(); out = Path(a.out)
     matplotlib.rcParams.update({"font.family": "Arial", "font.size": 7, "pdf.fonttype": 42, "mathtext.fontset": "custom"})
     secs = [s for s in plan() if a.only.lower() in f"{s['kname']} {s['cname']} {s['dname']}".lower()]
-    page = 3; toc = []
+    page = 4; toc = []
     for s in secs:
         s["pages"] = (len(s["S"]) + PER_PAGE - 1) // PER_PAGE; toc.append((s, page if s["pages"] else None)); page += s["pages"]
     out.parent.mkdir(parents=True, exist_ok=True); t0 = time.time()
     with PdfPages(out) as pdf:
+        cover_page(pdf)
         title_page(pdf)
         contents_page(pdf, toc)
         if a.front:
             return
-        page = 3
+        page = 4
         for s in secs:
             for part in range(s["pages"]):
                 fig = plt.figure(figsize=PAGE)
