@@ -8,12 +8,16 @@ connections to other regions in every state (recorded in >= MIN_MICE mice), at m
 Output (git-ignored): outputs/brain_graph_atlas/brain_graph_atlas.pdf
 Run: NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 outputs/bin/ctxflow_atlaspdf -B scripts/brain_graph_atlas_pdf.py
 """
-import argparse, sys, textwrap, time
+import argparse, re, sys, time
 from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
+from matplotlib.colors import to_rgb
+from matplotlib.lines import Line2D
+from matplotlib.patches import Arc, Circle
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import brain_graph_atlas as BG                                            # noqa: E402
@@ -26,17 +30,205 @@ CONDS = [("base", "free", "Spontaneous"), ("base", "flash", "Flash"), ("base", "
          ("ev", "events", "Endogenous events"), ("ev", "events_ctrl", "Random moments matched to the endogenous events"),
          ("ev", "events_persist", "Persistent endogenous events"), ("ev", "events_persist_ctrl", "Random moments matched to the persistent events")]
 DIVS = [("TH", "Thalamus"), ("Isocortex", "Cortex"), ("HPF", "Hippocampus"), ("MB", "Midbrain")]
-INTRO = """Every source region seen against the rest of the brain, state by state, for each timescale and condition; all mice in one atlas space.
+SUB = "Who drives whom across the mouse brain in wake, NREM and REM sleep"
+TAG = "Directed spike-timing connections between simultaneously recorded single units  ·  all mice in one Allen atlas space"
+BODY = [
+    ("h", "How to read a page"),
+    ("p", "Each page shows two source regions. Each source gets a row of three brains (wake, NREM, REM), with a circle diagram under "
+          "each brain."),
+    ("p", "In the brains, black dots are the source region's units, inside its darker surface; grey dots are all other units. The "
+          "translucent brain is seen from the midline, anterior to the right. Each line is one connection between the source and another unit."),
+    ("b", "**Red:** the source fires first, so it drives that unit."),
+    ("b", "**Blue:** the other unit fires first, so it drives the source."),
+    ("b", "**Colour strength:** how consistently the source and that partner region point one way in that state. A faint line means "
+          "the direction is balanced."),
+    ("p", "In the circles, the regions connected to the source sit on a ring, grouped by division (arc colour) and ordered front to "
+          "back. Each region gets one curve in its dominant direction, with the same red/blue and strength rule; curve width is the "
+          "number of connections."),
+    ("h", "Connections"),
+    ("p", "For every pair of units we compute the directed, jitter-corrected cross-correlogram of Jia et al. (2022). A pair counts as "
+          "a connection when its directed weight is in the strongest 1 % in both the odd and the even half of the data, with the same "
+          "sign. Each session contributes the same number of connections to wake, NREM and REM (its smallest state count), so the three "
+          "columns compare directly."),
+    ("h", "Sources"),
+    ("p", f"Every region with at least {MIN_EDGES} connections to other regions in every state, up to {MAX_SEEDS} per division, "
+          "ordered by number of mice. Positions within a region are schematic (random points inside the Allen region); region names "
+          "follow the Allen atlas."),
+    ("h", "Two timescales"),
+    ("p", "Jitter correction removes any co-modulation slower than the jitter window and keeps only finer spike timing."),
+    ("b", "**200 ms jitter:** removes slow shared rate changes and state-level fluctuations; keeps lead–lag up to ±100 ms. Our "
+          "extension, for the slower interactions between distant regions."),
+    ("b", "**25 ms jitter:** also removes slow oscillations, up/down transitions and theta-scale co-modulation; keeps timing within "
+          "±13 ms. This is Jia et al.'s original setting. It targets fast, near-monosynaptic interactions between nearby units. Our "
+          "probes span distant regions, where interactions can take longer than this window, so it may miss them; we include it "
+          "mainly to replicate Jia."),
+    ("h", "Conditions"),
+    ("b", "**Spontaneous:** the stimulus-free periods of each state."),
+    ("b", "**Flash, Click, Puff:** the 1 s after each stimulus, each modality separately."),
+    ("b", "**Endogenous events:** co-activation peaks of a cortical population (all units of one area on one probe) above chance, "
+          "taken only from stimulus-free periods; ±200 ms around each peak."),
+    ("b", "**Persistent events:** the endogenous events whose population pattern lasts longer than the median event of their "
+          "population and state (cosine retention 100–300 ms after the peak)."),
+    ("b", "**Matched random moments:** the same number of moments from the same stimulus-free periods; the baseline for each event set."),
+]
+INK, MUTE, HAIR = "#1a1a1a", "0.42", "0.78"
 
-Connections. Jia et al. (2022) directed jitter-corrected cross-correlograms between every pair of simultaneously recorded units. A pair is a connection when its directed weight is among the strongest 1 % (|weight|) in both the odd and the even half of the data with the same sign; the unit that fires first leads. Per session, the strongest n connections of each state are kept, n = that session's smallest state's count (sessions with connections in all three states), so wake, NREM and REM show the same number of connections from the same sessions. Units sit at random points inside their own Allen region (one hemisphere); positions within a region are schematic. Region names follow Allen (histology spellings of the subiculum merged into SUB; collicular layers into SCm, motor-related, and SCs, sensory-related).
 
-Timescale. The jitter correction redistributes each unit's spikes within windows of L ms, keeping their number in every window and the condition's average time course within it, and subtracts the correlogram expected from that: any co-modulation slower than about L ms is removed and only spike timing finer than L remains. 200 ms jitter removes co-modulation slower than ~200 ms (slow shared changes in rate, the slow envelope of a stimulus response, state-level fluctuations) and keeps lead-lag up to +-100 ms. 25 ms jitter removes everything slower than ~25 ms (slow oscillations, up/down transitions, theta-scale co-modulation and response envelopes included) and keeps only spike timing within +-13 ms.
+class Flow:
+    """Two-column rich text (**bold** runs, bullets with a hanging indent, heads) measured with the figure's renderer."""
 
-Conditions. Spontaneous = the stimulus-free periods of each state. Flash, click, puff = the 1 s after each stimulus of that type, in each state, never pooled. Endogenous events = the co-activation events of the cortical populations (one area on one probe; peaks of population co-activation above the 99.9th percentile of the same with each unit circularly shifted, >= 300 ms apart, stimulus-free periods), detected from all of each population's units, pooled over a session's populations and thinned to >= 400 ms apart; +-200 ms around each event; every unit kept. Persistent events = the more persistent half of each population's events (cosine retention of the population vector 100-300 ms after the peak minus its unit-shuffle floor). Each event set has an equal number of matched random moments from the same periods.
+    def __init__(self, fig, cols, y_top, y_bot, size=8.6, lead=1.42):
+        self.f, self.cols, self.ci, self.y, self.yt, self.yb, self.size = fig, cols, 0, y_top, y_top, y_bot, size
+        self.r = fig.canvas.get_renderer(); self.W = fig.bbox.width; self.lh = size * lead / 72 / fig.get_figheight(); self._m = {}
 
-How to read a row. Black dots = the source region's units; darker surface = the source region; translucent surface = the brain, seen from the midline side, anterior to the right. Every connection between the source and a unit of another region is drawn straight: red where the source fires first (it drives that unit), blue where the other unit fires first (it drives the source). Intensity = how consistently the source and that unit's region point one way in that state (|source first - other first| / all, pooled over mice; region pairs with fewer than 4 connections count as balanced). Grey dots = the other units. Under each brain, the same as a circle: the regions connected to the source (>= 3 connections over all states) on a ring grouped by division (arcs: cortex dark grey, hippocampus teal, thalamus purple, midbrain orange, others light grey; front to back within a division), one curve per region in its dominant direction, width proportional to its connections with the source (one scale per row), the same colour and intensity rule.
+    def w(self, txt, bold, size=None):
+        key = (txt, bold, size or self.size)
+        if key not in self._m:
+            t = self.f.text(0, 0, txt, fontsize=key[2], fontweight="bold" if bold else "normal")
+            self._m[key] = t.get_window_extent(self.r).width / self.W; t.remove()
+        return self._m[key]
 
-Sources: regions of each division with >= 10 connections to other regions in every state (recorded in >= 1 mouse), at most 20 per division, most mice first."""
+    def need(self, lines):
+        if self.y - lines * self.lh < self.yb and self.ci + 1 < len(self.cols):
+            self.ci += 1; self.y = self.yt
+
+    def wrap(self, s, indent=0.0):
+        words = [(w, i % 2 == 1) for i, seg in enumerate(re.split(r"\*\*(.+?)\*\*", s)) for w in seg.split()]
+        cw = self.cols[self.ci][1]; sp = self.w("a a", False) - self.w("aa", False); line, lw, lines = [], 0.0, []
+        for wd, bd in words:
+            ww = self.w(wd, bd)
+            if line and lw + sp + ww > cw - indent:
+                lines.append(line); line, lw = [], 0.0
+            lw += (sp if line else 0) + ww; line.append((wd, bd))
+        return lines + ([line] if line else [])
+
+    def height(self, kind, s):
+        if kind == "h":
+            return 2.0 * self.lh
+        return (len(self.wrap(s, 0.02 if kind == "b" else 0.0)) + (0.25 if kind == "b" else 0.4)) * self.lh
+
+    def text(self, s, indent=0.0):
+        for ln in self.wrap(s, indent):
+            x0, cw = self.cols[self.ci]; x = x0 + indent; runs = []
+            for wd, bd in ln:
+                if runs and runs[-1][1] == bd:
+                    runs[-1][0].append(wd)
+                else:
+                    runs.append(([wd], bd))
+            for k, (ws, bd) in enumerate(runs):
+                t = " ".join(ws) + (" " if k < len(runs) - 1 else "")
+                self.f.text(x, self.y, t, fontsize=self.size, fontweight="bold" if bd else "normal", color=INK, va="top")
+                x += self.w(t, bd)
+            self.y -= self.lh
+
+    def block(self, kind, s):
+        if kind == "h":
+            self.y -= 0.55 * self.lh if self.y < self.yt else 0; x0, _ = self.cols[self.ci]
+            self.f.text(x0, self.y, s, fontsize=self.size + 1.6, fontweight="bold", color=INK, va="top"); self.y -= 1.45 * self.lh
+        elif kind == "b":
+            x0, _ = self.cols[self.ci]
+            self.f.text(x0 + 0.004, self.y, "•", fontsize=self.size, color=MUTE, va="top"); self.text(s, indent=0.02); self.y -= 0.25 * self.lh
+        else:
+            self.text(s); self.y -= 0.4 * self.lh
+
+    def run(self, blocks):
+        """Sections (a head and its blocks) stay in one column."""
+        secs = []
+        for kind, s in blocks:
+            if kind == "h" or not secs:
+                secs.append([])
+            secs[-1].append((kind, s))
+        for sec in secs:
+            if self.y - sum(self.height(k, s) for k, s in sec) < self.yb and self.y < self.yt and self.ci + 1 < len(self.cols):
+                self.ci += 1; self.y = self.yt
+            for k, s in sec:
+                self.block(k, s)
+
+
+def _key(fig):
+    """The visual key of the title page: direction, consistency, circle diagram."""
+    for x, lab in ((0.08, "Direction"), (0.395, "Consistency"), (0.70, "Circle diagram")):
+        fig.text(x, 0.808, lab, fontsize=9.6, fontweight="bold", color=INK, va="top")
+    ax = fig.add_axes([0.08, 0.655, 0.27, 0.13]); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axis("off")
+    S, P1, P2 = (0.1, 0.5), (0.5, 0.86), (0.5, 0.14)
+    ax.plot(*zip(S, P1), color=BG.RED, lw=1.8, solid_capstyle="round"); ax.plot(*zip(S, P2), color=BG.BLUE, lw=1.8, solid_capstyle="round")
+    ax.scatter(*zip(P1, P2), s=34, color="#9a9a9a", lw=0, zorder=3); ax.scatter(*S, s=60, color="#111111", lw=0, zorder=4)
+    ax.text(S[0], S[1] - 0.17, "source", fontsize=7.4, color=MUTE, ha="center", va="top")
+    for (x, y), a_, b_ in ((P1, "source fires first", "the source drives this unit"), (P2, "partner fires first", "this unit drives the source")):
+        ax.text(x + 0.06, y + 0.05, a_, fontsize=8.2, color=INK, va="center"); ax.text(x + 0.06, y - 0.1, b_, fontsize=7.4, color=MUTE, va="center")
+    ax = fig.add_axes([0.395, 0.665, 0.24, 0.115]); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axis("off")
+    c = np.linspace(0, 1, 256)
+    for col, y in ((BG.RED, 0.66), (BG.BLUE, 0.3)):
+        g = np.zeros((1, 256, 4)); g[..., :3] = to_rgb(col); g[..., 3] = 0.06 + 0.9 * c ** 1.5
+        ax.imshow(g, extent=(0.02, 0.98, y, y + 0.17), aspect="auto", interpolation="bilinear")
+    ax.text(0.02, 0.17, "balanced", fontsize=7.4, color=MUTE, va="top"); ax.text(0.98, 0.17, "one direction", fontsize=7.4, color=MUTE, va="top", ha="right")
+    ax.text(0.5, 0.17, "per partner region and state", fontsize=7.4, color=MUTE, va="top", ha="center", alpha=0)
+    ax = fig.add_axes([0.70, 0.645, 0.23, 0.15]); ax.set_xlim(-1.9, 1.9); ax.set_ylim(-1.35, 1.35); ax.set_aspect("equal"); ax.axis("off")
+    ax.add_patch(Circle((0, 0), 1.0, fill=False, lw=0.5, color="0.85"))
+    arcs = [("Isocortex", 95, 205), ("HPF", 212, 262), ("TH", 269, 329), ("MB", 336, 386), (None, 393, 448)]
+    for d, a0, a1 in arcs:
+        col = BG.DIV_COL.get(d, "#c8c8c8"); ax.add_patch(Arc((0, 0), 2.2, 2.2, theta1=a0, theta2=a1, lw=2.4, color=col))
+        am = np.radians((a0 + a1) / 2); lab = BG.DIV_LAB.get(d, "other")
+        ax.text(1.24 * np.cos(am), 1.24 * np.sin(am), lab, fontsize=7.2, color=col if d else MUTE, ha="left" if np.cos(am) > 0.1 else ("right" if np.cos(am) < -0.1 else "center"),
+                va="center", fontweight="bold" if d else "normal")
+    src = np.array([np.cos(np.radians(118)), np.sin(np.radians(118))])
+    for ang, col, alpha, lw in ((300, BG.RED, 0.95, 3.0), (237, BG.BLUE, 0.9, 1.6), (10, BG.RED, 0.3, 1.0), (180, BG.BLUE, 0.25, 0.8)):
+        p1 = np.array([np.cos(np.radians(ang)), np.sin(np.radians(ang))]); ctrl = (src + p1) * 0.18
+        t = np.linspace(0, 1, 40)[:, None]; pts = (1 - t) ** 2 * src + 2 * (1 - t) * t * ctrl + t ** 2 * p1
+        ax.plot(pts[:, 0], pts[:, 1], color=col, alpha=alpha, lw=lw, solid_capstyle="round"); ax.scatter(*p1, s=10, color=col, lw=0, zorder=3)
+    ax.scatter(*src, s=30, color="#111111", lw=0, zorder=4)
+
+
+def title_page(pdf):
+    fig = plt.figure(figsize=PAGE)
+    fig.add_artist(Line2D([0.08, 0.125], [0.952, 0.952], color=BG.RED, lw=3.2, solid_capstyle="butt"))
+    fig.add_artist(Line2D([0.125, 0.17], [0.952, 0.952], color=BG.BLUE, lw=3.2, solid_capstyle="butt"))
+    fig.text(0.078, 0.938, "Brain-wide graph atlas", fontsize=32, fontweight="bold", color=INK, va="top")
+    fig.text(0.08, 0.884, SUB, fontsize=15, color="0.3", va="top")
+    fig.text(0.08, 0.853, TAG, fontsize=8.6, color=MUTE, va="top")
+    fig.add_artist(Line2D([0.08, 0.92], [0.831, 0.831], color=HAIR, lw=0.6))
+    _key(fig)
+    fig.add_artist(Line2D([0.08, 0.92], [0.632, 0.632], color=HAIR, lw=0.6))
+    F = Flow(fig, [(0.08, 0.40), (0.52, 0.40)], 0.61, 0.05)
+    F.run(BODY)
+    footer(fig, 1); pdf.savefig(fig); plt.close(fig)
+
+
+def contents_page(pdf, toc):
+    fig = plt.figure(figsize=PAGE)
+    fig.text(0.08, 0.95, "Contents", fontsize=24, fontweight="bold", color=INK, va="top")
+    fig.text(0.08, 0.908, "Page of each section's first source, and its number of sources", fontsize=9, color=MUTE, va="top")
+    cx = [0.46, 0.575, 0.69, 0.805]; y = 0.86; rh = 0.0235
+    for kname in [k for _, _, k in KINDS]:
+        rows = [(s, p) for s, p in toc if s["kname"] == kname]
+        if not rows:
+            continue
+        fig.text(0.08, y, kname, fontsize=13, fontweight="bold", color=INK, va="top")
+        for (div, dname), x in zip(DIVS, cx):
+            fig.text(x, y - 0.003, dname, fontsize=8.4, fontweight="bold", color=BG.DIV_COL.get(div, INK), va="top")
+        y -= 0.026; fig.add_artist(Line2D([0.08, 0.92], [y, y], color="0.3", lw=0.7)); y -= 0.008
+        conds = list(dict.fromkeys(s["cname"] for s, _ in rows))
+        for i, cname in enumerate(conds):
+            if i == 4:
+                y -= 0.008
+            fig.text(0.08, y - 0.004, cname, fontsize=8.8, color=INK, va="top")
+            for (div, dname), x in zip(DIVS, cx):
+                hit = [(s, p) for s, p in rows if s["cname"] == cname and s["dname"] == dname]
+                if hit and hit[0][1]:
+                    s, p = hit[0]
+                    fig.text(x, y - 0.004, str(p), fontsize=8.8, fontweight="bold", color=INK, va="top")
+                    fig.text(x + 0.037, y - 0.0055, f"{len(s['S'])} sources", fontsize=7, color=MUTE, va="top")
+                else:
+                    fig.text(x, y - 0.004, "–", fontsize=8.8, color="0.7", va="top")
+            y -= rh; fig.add_artist(Line2D([0.08, 0.92], [y + 0.004, y + 0.004], color="0.9", lw=0.4))
+        y -= 0.04
+    fig.text(0.08, y, "–  no region of the division meets the source rule", fontsize=7.4, color=MUTE, va="top")
+    footer(fig, 2); pdf.savefig(fig); plt.close(fig)
+
+
+def footer(fig, page):
+    fig.text(0.07, 0.018, "Brain-wide graph atlas", fontsize=7, color="0.55")
+    fig.text(0.93, 0.018, str(page), fontsize=7.5, color="0.35", ha="right")
 
 
 def plan():
@@ -56,52 +248,40 @@ def plan():
 
 
 def header(fig, s, part, parts, page):
-    fig.text(0.07, 0.975, f"{s['kname']}  ·  {s['cname']}  ·  {s['dname']}", fontsize=11, fontweight="bold", va="top")
-    E = s["E"]
-    sub = (f"sources {part * PER_PAGE + 1}–{min((part + 1) * PER_PAGE, len(s['S']))} of {len(s['S'])}   ·   {E.session.nunique()} sessions, "
-           f"{E.mouse.nunique()} mice   ·   connections between regions per state: " + ", ".join(f"{BG.SNAME[k]} {v:,}" for k, v in E.groupby('state').size().reindex(BG.STATES).fillna(0).astype(int).items()))
-    fig.text(0.07, 0.955, sub, fontsize=7, color="0.35", va="top")
-    fig.text(0.93, 0.02, str(page), fontsize=7, color="0.4", ha="right")
+    dcol = BG.DIV_COL.get({d: k for k, d in DIVS}[s["dname"]], INK)
+    fig.text(0.07, 0.978, f"{s['kname']}  ·  {s['cname']}", fontsize=13, fontweight="bold", color=INK, va="top")
+    fig.text(0.93, 0.977, s["dname"], fontsize=11.5, fontweight="bold", color=dcol, va="top", ha="right")
+    E = s["E"]; n = E.groupby("state").size().reindex(BG.STATES).fillna(0).astype(int)
+    sub = (f"sources {part * PER_PAGE + 1}–{min((part + 1) * PER_PAGE, len(s['S']))} of {len(s['S'])}    ·    {E.session.nunique()} sessions, "
+           f"{E.mouse.nunique()} mice    ·    connections between regions:  " + ",  ".join(f"{BG.SNAME[k]} {v:,}" for k, v in n.items()))
+    fig.text(0.07, 0.954, sub, fontsize=7.6, color=MUTE, va="top")
+    fig.add_artist(Line2D([0.07, 0.93], [0.938, 0.938], color=HAIR, lw=0.6))
+    footer(fig, page)
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--only", default=""); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--only", default=""); ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--front", action="store_true", help="title and contents pages only"); a = ap.parse_args(); out = Path(a.out)
     matplotlib.rcParams.update({"font.family": "Arial", "font.size": 7, "pdf.fonttype": 42, "mathtext.fontset": "custom"})
     secs = [s for s in plan() if a.only.lower() in f"{s['kname']} {s['cname']} {s['dname']}".lower()]
     page = 3; toc = []
     for s in secs:
         s["pages"] = (len(s["S"]) + PER_PAGE - 1) // PER_PAGE; toc.append((s, page if s["pages"] else None)); page += s["pages"]
-    OUT.parent.mkdir(parents=True, exist_ok=True); t0 = time.time()
-    with PdfPages(OUT) as pdf:
-        fig = plt.figure(figsize=PAGE)                                         # title page
-        fig.text(0.08, 0.93, "Brain-wide graph atlas", fontsize=20, fontweight="bold")
-        fig.text(0.08, 0.905, "who drives whom, region by region, in wake, NREM and REM", fontsize=11, color="0.3")
-        y = 0.86
-        for para in INTRO.split("\n\n"):
-            for line in textwrap.wrap(para, 118):
-                fig.text(0.08, y, line, fontsize=7.4, va="top"); y -= 0.0145
-            y -= 0.012
-        fig.text(0.93, 0.02, "1", fontsize=7, color="0.4", ha="right"); pdf.savefig(fig); plt.close(fig)
-        fig = plt.figure(figsize=PAGE); fig.text(0.08, 0.95, "Contents", fontsize=16, fontweight="bold"); y = 0.915; last = None
-        for s, p in toc:                                                        # contents page
-            if (s["kname"], s["cname"]) != last:
-                if s["kname"] != (last or ("",))[0]:
-                    y -= 0.008; fig.text(0.08, y, s["kname"], fontsize=10, fontweight="bold"); y -= 0.018
-                fig.text(0.1, y, s["cname"], fontsize=8, fontweight="bold"); y -= 0.0145; last = (s["kname"], s["cname"])
-            fig.text(0.13, y, s["dname"], fontsize=7.5)
-            fig.text(0.6, y, f"{len(s['S'])} sources" if s["S"] else "no region with enough connections", fontsize=7.5, color="0.35")
-            if p: fig.text(0.9, y, str(p), fontsize=7.5, ha="right")
-            y -= 0.0128
-        fig.text(0.93, 0.02, "2", fontsize=7, color="0.4", ha="right"); pdf.savefig(fig); plt.close(fig)
+    out.parent.mkdir(parents=True, exist_ok=True); t0 = time.time()
+    with PdfPages(out) as pdf:
+        title_page(pdf)
+        contents_page(pdf, toc)
+        if a.front:
+            return
         page = 3
         for s in secs:
             for part in range(s["pages"]):
                 fig = plt.figure(figsize=PAGE)
                 header(fig, s, part, s["pages"], page)
-                BG.draw_sources(fig, s["E"], s["S"][part * PER_PAGE:(part + 1) * PER_PAGE], 0.905, 0.04)
+                BG.draw_sources(fig, s["E"], s["S"][part * PER_PAGE:(part + 1) * PER_PAGE], 0.902, 0.045)
                 pdf.savefig(fig, dpi=DPI); plt.close(fig); page += 1
                 print(f"page {page - 1}: {s['kname']} / {s['cname']} / {s['dname']} ({time.time() - t0:.0f}s)", flush=True)
-    print(f"{OUT}: {page - 1} pages")
+    print(f"{out}: {page - 1} pages")
 
 
 if __name__ == "__main__":
