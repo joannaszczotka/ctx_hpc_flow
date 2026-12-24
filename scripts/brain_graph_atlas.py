@@ -89,7 +89,8 @@ def region_mesh(regs):
     return _CACHE[key]
 
 
-EDGE_DIR = {"slow": "slow_edges", "fast": "fast_edges", "events_slow": "event_edges_L200", "events_fast": "event_edges_L25"}
+EDGE_DIR = {"slow": "slow_edges", "fast": "fast_edges", "events_slow": "event_edges_L200", "events_fast": "event_edges_L25",
+            "events8_slow": "event_edges_u8_L200", "events8_fast": "event_edges_u8_L25"}
 
 
 def edge_set(kind="slow", cond="free"):

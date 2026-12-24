@@ -17,6 +17,8 @@ when it is among the strongest TOP_PCT % (|weight|) of both halves with the same
 `scripts/fast_edges.py`; w_all = the mean of the two halves). At most CAP trials per state and variant (a random draw). Every unit is kept.
 Output (git-ignored): outputs/event_edges_L<L>/<session>_edges.parquet (cond events, events_ctrl, events_persist, events_persist_ctrl;
 one row per connection, columns as in fast_edges plus n_trials) and <session>_units.parquet (copy of the fast_edges units).
+With CTXFLOW_ENDO_MINU=<n> (n != 16) it reads the events and persistence of populations of >= n units (the *_u<n> outputs of the
+detector and of the persistence script) and writes outputs/event_edges_u<n>_L<L>/.
 Process name ctxflow_evpairs:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_evpairs -B \\
         scripts/endogenous_pair_edges.py --workers 6 > outputs/event_edges_L200/run.log 2>&1
@@ -33,7 +35,10 @@ sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 from flowccg import data as D                                             # noqa: E402
 from flowccg.jitter_ccg import WEIGHT_WIN                                 # noqa: E402
 
-RUN, EV, PERS, FE = (ROOT / "outputs" / x for x in ("all_pairs", "endogenous_events_all", "endogenous_persistence_all", "fast_edges"))
+import os                                                                  # noqa: E402
+MIN_POP = int(os.environ.get("CTXFLOW_ENDO_MINU", "16"))                   # population size of the event detection (CTXFLOW_ENDO_MINU)
+SUF = f"_u{MIN_POP}" if MIN_POP != 16 else ""
+RUN, EV, PERS, FE = (ROOT / "outputs" / x for x in ("all_pairs", f"endogenous_events_all{SUF}", f"endogenous_persistence_all{SUF}", "fast_edges"))
 T_MS, SEP_MS, LS, MIN_HZ, TOP_PCT, CHUNK, MIN_TR, CAP = 400, 400, (25, 200), 0.5, 1.0, 120, 20, 1000
 DECAY_LAGS = tuple(range(100, 301, 25))
 CONDS = ("W", "Nup", "R"); STATE_OUT = {"W": "W", "Nup": "N", "R": "R"}
@@ -135,7 +140,7 @@ def one_session(stem):
                         if df is not None: out[L].append(df.assign(session=stem))
         msg = []
         for L in LS:
-            od = ROOT / "outputs" / f"event_edges_L{L}"; od.mkdir(parents=True, exist_ok=True)
+            od = ROOT / "outputs" / f"event_edges{SUF}_L{L}"; od.mkdir(parents=True, exist_ok=True)
             df = pd.concat(out[L], ignore_index=True) if out[L] else pd.DataFrame()
             tmp = od / f".tmp_{stem}_edges.parquet"; df.to_parquet(tmp, index=False); tmp.rename(od / f"{stem}_edges.parquet")
             U.to_parquet(od / f"{stem}_units.parquet", index=False); msg.append(f"L{L} {len(df)}")
