@@ -193,6 +193,8 @@ def cover_page(pdf):
     fig.add_artist(Line2D([0.135, 0.19], [0.955, 0.955], color=BG.BLUE, lw=4, solid_capstyle="butt"))
     fig.text(0.077, 0.94, "Brain-wide graph atlas", fontsize=40, fontweight="bold", color=INK, va="top")
     fig.text(0.08, 0.875, SUB, fontsize=15.5, color="0.32", va="top")
+    nU, nM = int(np.isfinite(PA).all(1).sum()), BU.session.str.split("_").str[0].nunique()
+    fig.text(0.08, 0.842, f"A survey of {nU:,} single units across the brains of {nM} mice", fontsize=10.5, color=MUTE, va="top")
     for st, yc in zip(BG.STATES, (0.715, 0.46, 0.205)):
         ax = fig.add_axes([XC - S / 17, yc - S / 22, S / 8.5, S / 11], projection="3d"); ax.set_proj_type("persp", focal_length=0.6)
         ax.computed_zorder = False; ax.set_facecolor("none"); ax.patch.set_alpha(0)
@@ -209,12 +211,8 @@ def cover_page(pdf):
                    depthshade=False, rasterized=True)
         ax.set_xlim(LO[0], HI[0]); ax.set_ylim(LO[1], HI[1]); ax.set_zlim(LO[2], HI[2])
         fig.text(0.08, yc + 0.01, BG.SNAME[st], color=BG.SCOL[st], fontsize=19, fontweight="bold", va="center")
-    ax = fig.add_axes([0.08, 0.098, 0.16, 0.009]); g = np.linspace(-1, 1, 256)[None]; ax.imshow(g, cmap=CM, aspect="auto"); ax.axis("off")
-    fig.text(0.08, 0.091, "driven", fontsize=7.4, color=MUTE, va="top"); fig.text(0.24, 0.091, "driver", fontsize=7.4, color=MUTE, va="top", ha="right")
-    fig.text(0.08, 0.115, "units", fontsize=7.4, color=MUTE, va="bottom")
-    fig.add_artist(Line2D([0.08, 0.16], [0.066, 0.066], color=BG.RED, lw=1.6, solid_capstyle="butt"))
-    fig.add_artist(Line2D([0.16, 0.24], [0.066, 0.066], color=BG.BLUE, lw=1.6, solid_capstyle="butt"))
-    fig.text(0.08, 0.059, "fires first", fontsize=7.4, color=MUTE, va="top"); fig.text(0.24, 0.059, "fires second", fontsize=7.4, color=MUTE, va="top", ha="right")
+    ax = fig.add_axes([0.08, 0.082, 0.16, 0.009]); ax.imshow(np.linspace(-1, 1, 256)[None], cmap=CM, aspect="auto"); ax.axis("off")
+    fig.text(0.08, 0.075, "driven", fontsize=7.6, color=MUTE, va="top"); fig.text(0.24, 0.075, "driver", fontsize=7.6, color=MUTE, va="top", ha="right")
     pdf.savefig(fig, dpi=300); plt.close(fig)
 
 
