@@ -206,6 +206,7 @@ def cover_page(pdf):
     fig.text(0.08, 0.842, f"A survey of {nU:,} single units across the brains of {nM} mice", fontsize=10.5, color=MUTE, va="top")
     X0, X1, GAP, MH = 0.655, 0.93, 0.008, 0.115
     nt = np.array([len(c) for c in cols("N")[1]]); fr = nt / nt.sum()
+    fig.text(X0, 0.818, "one mouse", fontsize=9, color=MUTE, va="bottom", style="italic")
     for r_, (st, yc) in enumerate(zip(BG.STATES, (0.715, 0.46, 0.205))):
         ax = fig.add_axes([XC - S / 17, yc - S / 22, S / 8.5, S / 11], projection="3d"); ax.set_proj_type("persp", focal_length=0.6)
         ax.computed_zorder = False; ax.set_facecolor("none"); ax.patch.set_alpha(0)
@@ -232,9 +233,8 @@ def cover_page(pdf):
         for kk, (d, c) in enumerate(zip(("TH", "HPF"), cj)):
             wd = (X1 - X0 - GAP) * fr[kk]; axm = fig.add_axes([x, y0, wd, MH])
             axm.imshow(M[np.ix_(r, c)], aspect="auto", cmap=CMX, vmin=-VM, vmax=VM, interpolation="nearest", rasterized=True); axm.axis("off")
-            if r_ == 0:
-                fig.add_artist(Rectangle((x, y0 + MH + 0.007), wd, 0.006, transform=fig.transFigure, color=DIVC[d], lw=0))
-                fig.text(x + wd / 2, y0 + MH + 0.017, {"TH": "thalamus", "HPF": "hippocampus"}[d], ha="center", va="bottom", fontsize=7.6, color=DIVC[d], fontweight="bold")
+            fig.add_artist(Rectangle((x, y0 + MH + 0.007), wd, 0.006, transform=fig.transFigure, color=DIVC[d], lw=0))
+            fig.text(x + wd / 2, y0 + MH + 0.017, {"TH": "thalamus", "HPF": "hippocampus"}[d], ha="center", va="bottom", fontsize=7.6, color=DIVC[d], fontweight="bold")
             x += wd + GAP
     ax = fig.add_axes([0.655, 0.112, 0.2, 0.009]); ax.imshow(np.linspace(-1, 1, 256)[None], cmap=CM, aspect="auto"); ax.axis("off")
     fig.text(0.655, 0.105, "driven", fontsize=7.6, color=MUTE, va="top"); fig.text(0.855, 0.105, "driver", fontsize=7.6, color=MUTE, va="top", ha="right")
