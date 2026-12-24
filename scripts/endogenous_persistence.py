@@ -14,7 +14,8 @@ area on one probe) ALL of its units are used, in both folds; each fold's events 
             permutations (the same permutations for every event of a population)
 Control moments are measured identically, so events can be set against random moments of the same epochs. The window reaches
 PRE_MS before and POST_MS after the event (plus the kernel's warm-up), slightly beyond the detector's guard.
-With CTXFLOW_ENDO_ALL=1 it reads the all-units events and writes outputs/endogenous_persistence_all/.
+With CTXFLOW_ENDO_ALL=1 it reads the all-units events and writes outputs/endogenous_persistence_all/ (with CTXFLOW_ENDO_MINU=n,
+the _u<n> versions).
 Output (git-ignored): outputs/endogenous_persistence/<session>.parquet, one row per event or control moment and fold, with
 t_tmpl_ms (template bin relative to the event), tmpl_norm (Hz), n_units, cos_<lag> and floor_<lag> (lag in ms from the template).
 Process name ctxflow_persist:
@@ -33,8 +34,9 @@ sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 
 ALL = os.environ.get("CTXFLOW_ENDO_ALL", "") == "1"     # the events of the all-units detector
 RUN = ROOT / "outputs" / "all_pairs"
-EV = ROOT / "outputs" / ("endogenous_events_all" if ALL else "endogenous_events")
-OUT = ROOT / "outputs" / ("endogenous_persistence_all" if ALL else "endogenous_persistence")
+_SUF = (f"_u{os.environ['CTXFLOW_ENDO_MINU']}" if os.environ.get("CTXFLOW_ENDO_MINU", "16") != "16" else "")
+EV = ROOT / "outputs" / (("endogenous_events_all" + _SUF) if ALL else "endogenous_events")
+OUT = ROOT / "outputs" / (("endogenous_persistence_all" + _SUF) if ALL else "endogenous_persistence")
 BIN_MS, SIGMA_MS, CUT_SIG = 5, 25, 5
 PRE_MS, POST_MS, BASE_MS, TMPL_WIN = 500, 500, (-300, -100), (-50, 100)
 LAGS_MS = tuple(range(-50, 401, 25))
