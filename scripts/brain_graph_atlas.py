@@ -193,7 +193,7 @@ def _panel_ring(ax, E, regs, name, st, ring, wmax):
     ax.add_patch(mpl.patches.Circle((0, 0), 1.0, fill=False, lw=0.4, color="0.85"))
     for d, g in ring.groupby("d", sort=False):                                       # division arcs outside the ring
         a0, a1 = np.degrees(g.ang.max()) + 180 / len(ring), np.degrees(g.ang.min()) - 180 / len(ring)
-        ax.add_patch(mpl.patches.Arc((0, 0), 2.16, 2.16, theta1=a1, theta2=a0, lw=2.0, color=DIV_COL.get(d, "#c8c8c8")))
+        ax.add_patch(mpl.patches.Arc((0, 0), 2.10, 2.10, theta1=a1, theta2=a0, lw=2.0, color=DIV_COL.get(d, "#c8c8c8")))
     for r, row in c.sort_values("size").iterrows():
         if r not in pos:
             continue
@@ -203,15 +203,16 @@ def _panel_ring(ax, E, regs, name, st, ring, wmax):
         t = np.linspace(0, 1, 30)[:, None]; pts = (1 - t) ** 2 * s_xy + 2 * (1 - t) * t * ctrl + t ** 2 * p1
         ax.plot(pts[:, 0], pts[:, 1], color=col, lw=0.3 + 3.2 * tot / wmax, solid_capstyle="round", zorder=2)
         ax.scatter([p1[0]], [p1[1]], s=4, color=col[:3], lw=0, zorder=3)
+    fs = 6.3 if len(ring) <= 26 else max(4.6, 6.3 * np.sqrt(26 / len(ring)))         # smaller type on crowded rings
     for r, a in zip(ring.r, ring.ang):                                              # region labels, radial
-        x, y = 1.08 * np.cos(a), 1.08 * np.sin(a); rot = np.degrees(a); ha = "left"
+        x, y = 1.13 * np.cos(a), 1.13 * np.sin(a); rot = np.degrees(a); ha = "left"
         if np.cos(a) < 0:
             rot += 180; ha = "right"
         src_lab = r in regs
-        ax.text(x, y, r, fontsize=6.3 if not src_lab else 7.2, rotation=rot, rotation_mode="anchor", ha=ha, va="center",
+        ax.text(x, y, r, fontsize=fs if not src_lab else fs + 0.9, rotation=rot, rotation_mode="anchor", ha=ha, va="center",
                 color="#111111" if src_lab else "0.35", fontweight="bold" if src_lab else "normal")
     ax.scatter([s_xy[0]], [s_xy[1]], s=14, color="#111111", zorder=4)
-    ax.set_xlim(-1.45, 1.45); ax.set_ylim(-1.45, 1.45); ax.set_aspect("equal"); ax.axis("off")
+    ax.set_xlim(-1.5, 1.5); ax.set_ylim(-1.5, 1.5); ax.set_aspect("equal"); ax.axis("off")
 
 
 def draw_sources(fig, E, seed_list, y_top, y_bottom, state_labels=True, x0=0.07, colw=0.31):
