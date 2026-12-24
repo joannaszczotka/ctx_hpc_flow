@@ -13,7 +13,8 @@ THE EVENT is the one drawn in Figures 10 and 11 (`scripts/raster_example.py`):
   where       stimulus-free windows only (between stimuli of the same state, 2 s margins), conditions W, Nup (NREM UP
               states) and R. The whole state is used, with no cap on its length.
 
-TWO FOLDS. Each population is split at random into halves; in fold 0 one half detects the events and the other is held out,
+ALL UNITS (CTXFLOW_ENDO_ALL=1): every unit of the population detects the events and carries the pattern, one event set per population
+(fold 0, role "all"); written to outputs/endogenous_events_all/. Otherwise TWO FOLDS: each population is split at random into halves; in fold 0 one half detects the events and the other is held out,
 in fold 1 the roles swap. Everything measured AROUND an event (its persistence here; its drivers downstream) is measured on
 the held-out half, which took no part in choosing the event.
 
@@ -30,7 +31,7 @@ Process name ctxflow_detendo:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_detendo -B \\
         scripts/detect_endogenous_events.py --workers 8 > outputs/endogenous_events/run.log 2>&1
 """
-import argparse, sys, time, traceback, zlib
+import argparse, os, sys, time, traceback, zlib
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 import numpy as np
@@ -44,7 +45,8 @@ from spont_cosine import smooth                                           # noqa
 from pattern_peaks import find_peaks                                      # noqa: E402
 
 RUN, SR = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "sequence_raster"
-OUT = ROOT / "outputs" / "endogenous_events"
+ALL = os.environ.get("CTXFLOW_ENDO_ALL", "") == "1"     # all units detect, no held-out half
+OUT = ROOT / "outputs" / ("endogenous_events_all" if ALL else "endogenous_events")
 BIN_MS, SMOOTH_MS, SEP_MS, GUARD_MS, NULL_PCT, MIN_HZ = 10, 20, 300, 400, 99.9, 1.0
 MIN_HALF = 8                     # units per half; a population needs twice this
 LAGS_MS = (-50, -20, 20, 50, 100, 200)
@@ -93,11 +95,13 @@ def one_session(f):
             o = np.argsort(tg, kind="stable"); return tg[o], ug[o]
 
         for (rg, pr), uu in cells.items():
-            perm = rng.permutation(uu); h = len(perm) // 2
-            halves = (perm[:h], perm[h:])
-            for fold in (0, 1):
-                det, held = halves[fold], halves[1 - fold]
-                for role, us in (("detector", det), ("held", held)):
+            if ALL:
+                folds = [(0, uu, uu)]
+            else:
+                perm = rng.permutation(uu); h = len(perm) // 2
+                halves = (perm[:h], perm[h:]); folds = [(f, halves[f], halves[1 - f]) for f in (0, 1)]
+            for fold, det, held in folds:
+                for role, us in ((("all", det),) if ALL else (("detector", det), ("held", held))):
                     urows.extend(dict(session=stem, region=rg, probe=pr, fold=fold, role=role, unit=int(u),
                                       unit_probe=str(probes[u]), cluster_id=int(cids[u])) for u in us)
                 tgd, ugd = spikes_of(det); tgh, ugh = spikes_of(held)

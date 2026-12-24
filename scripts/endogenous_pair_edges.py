@@ -1,10 +1,12 @@
 """Reproducible directed connections between every pair of units around endogenous events (and around matched random moments).
 
-Events: per session, the endogenous events of `scripts/detect_endogenous_events.py` found by the detector half of each cortical population
-(fold 0), pooled over the session's populations and thinned to SEP_MS apart (strongest first), per state (W, Nup, R). Controls: the
+Events: per session, the endogenous events of `scripts/detect_endogenous_events.py` in its all-units mode (every unit of each cortical
+population detects; outputs/endogenous_events_all/), pooled over the session's populations and thinned to SEP_MS apart (strongest first),
+per state (W, Nup, R). Controls: the
 matched random moments of the same table, pooled and thinned the same way, drawn at random to the events' number. Variant "persist": only
 the more persistent half of each population's events (decay score of `scripts/endogenous_persistence.py`, cosine retention 100-300 ms
-after the peak minus its unit-shuffle floor, split at the median within population and state), with as many control moments.
+after the peak minus its unit-shuffle floor, all units; outputs/endogenous_persistence_all/), split at the median within population and
+state, with as many control moments.
 Each event (or control moment) is a trial [-T_MS/2, +T_MS/2). For every pair of units (both >= MIN_HZ in those trials) Jia et al.'s
 directed jitter-corrected weight at L ms jitter, computed exactly without forming the full correlogram:
     w_ij = sum_tau K(tau) [C_ij(tau) - J_ij(tau)] / (n_trials sqrt(fr_i fr_j)) / W,   K(tau) = sign(tau) / (T - |tau|) for 1 <= |tau| <= W
@@ -12,9 +14,9 @@ where C is the raw coincidence count summed over trials (unit j at lag tau after
 both trains (each unit's count in every L-ms window spread by the condition's PSTH within it), W = WEIGHT_WIN[L]; both sums are matrix
 products of the binned trains with their lagged, K-weighted copies. Computed on odd and even trials separately; a pair is a connection
 when it is among the strongest TOP_PCT % (|weight|) of both halves with the same sign, the unit that fires first leading (as in
-`scripts/fast_edges.py`; w_all = the mean of the two halves). At most CAP trials per state and variant (a random draw). det = either unit is one of the detector units of fold 0 (their co-firing chose the events).
+`scripts/fast_edges.py`; w_all = the mean of the two halves). At most CAP trials per state and variant (a random draw). Every unit is kept.
 Output (git-ignored): outputs/event_edges_L<L>/<session>_edges.parquet (cond events, events_ctrl, events_persist, events_persist_ctrl;
-one row per connection, columns as in fast_edges plus det and n_trials) and <session>_units.parquet (copy of the fast_edges units).
+one row per connection, columns as in fast_edges plus n_trials) and <session>_units.parquet (copy of the fast_edges units).
 Process name ctxflow_evpairs:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_evpairs -B \\
         scripts/endogenous_pair_edges.py --workers 6 > outputs/event_edges_L200/run.log 2>&1
@@ -31,7 +33,7 @@ sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 from flowccg import data as D                                             # noqa: E402
 from flowccg.jitter_ccg import WEIGHT_WIN                                 # noqa: E402
 
-RUN, EV, PERS, FE = (ROOT / "outputs" / x for x in ("all_pairs", "endogenous_events", "endogenous_persistence", "fast_edges"))
+RUN, EV, PERS, FE = (ROOT / "outputs" / x for x in ("all_pairs", "endogenous_events_all", "endogenous_persistence_all", "fast_edges"))
 T_MS, SEP_MS, LS, MIN_HZ, TOP_PCT, CHUNK, MIN_TR, CAP = 400, 400, (25, 200), 0.5, 1.0, 120, 20, 1000
 DECAY_LAGS = tuple(range(100, 301, 25))
 CONDS = ("W", "Nup", "R"); STATE_OUT = {"W": "W", "Nup": "N", "R": "R"}
@@ -78,7 +80,7 @@ def weights(trains, starts):
     return out
 
 
-def edges(res, U, det, cond, state, ntr):
+def edges(res, U, cond, state, ntr):
     """Connections: top TOP_PCT % of |weight| in both halves with the same sign, per L."""
     rows = {}
     wo, fo = res["odd"]; we, fe = res["even"]
@@ -95,7 +97,7 @@ def edges(res, U, det, cond, state, ntr):
         rows[L] = pd.DataFrame(dict(cond=cond, state=state, leader=lead, follower=fol, w_all=np.abs(wa), w_odd=np.abs(x[sel]), w_even=np.abs(y[sel]),
                                     lead_probe=U.probe.to_numpy()[lead], fol_probe=U.probe.to_numpy()[fol], lead_region=U.region.to_numpy()[lead],
                                     fol_region=U.region.to_numpy()[fol], lead_division=U.division.to_numpy()[lead], fol_division=U.division.to_numpy()[fol],
-                                    lead_layer=U.layer.to_numpy()[lead], fol_layer=U.layer.to_numpy()[fol], det=det[lead] | det[fol], n_trials=ntr,
+                                    lead_layer=U.layer.to_numpy()[lead], fol_layer=U.layer.to_numpy()[fol], n_trials=ntr,
                                     noise_pairs=int((fin & (np.abs(x) >= qx) & (np.abs(y) >= qy) & (np.sign(x) != np.sign(y))).sum())))
     return rows
 
@@ -113,7 +115,6 @@ def one_session(stem):
         z = np.load(RUN / f"{stem}.npz"); probes, cids = z["units_probe"].astype(str), z["units_cluster_id"].astype(int)
         SP = {p: AP.spikes_for(s, e, p, cids[probes == p].tolist()) for p in dict.fromkeys(probes)}
         trains = [np.asarray(SP[probes[u]][int(cids[u])], float) for u in range(len(probes))]
-        det = np.zeros(len(probes), bool); det[UT[(UT.fold == 0) & (UT.role == "detector")].unit.astype(int).to_numpy()] = True
         rng = np.random.default_rng(zlib.crc32(stem.encode())); out = {L: [] for L in LS}; gap = SEP_MS / 1000
         for cond in CONDS:
             ev = E[(E.cond == cond) & (E.kind == "event")]; ct = E[(E.cond == cond) & (E.kind == "control")]
@@ -130,7 +131,7 @@ def one_session(stem):
                 tc = np.sort(rng.choice(tc, n, replace=False))
                 for cname, tt in ((variant, te), (variant + "_ctrl", tc)):
                     res = weights(trains, np.sort(tt - T_MS / 2000))
-                    for L, df in edges(res, U, det, cname, STATE_OUT[cond], n).items():
+                    for L, df in edges(res, U, cname, STATE_OUT[cond], n).items():
                         if df is not None: out[L].append(df.assign(session=stem))
         msg = []
         for L in LS:
