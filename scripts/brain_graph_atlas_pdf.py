@@ -181,25 +181,6 @@ def _key(fig):
     ax.scatter(*src, s=30, color="#111111", lw=0, zorder=4)
 
 
-def _outline(ax, SH, **kw):
-    """The brain's silhouette as seen in this view: the outline of the projected shell, drawn on a sagittal plane so it projects
-    exactly onto that outline."""
-    from scipy import ndimage
-    from skimage.measure import find_contours
-    from mpl_toolkits.mplot3d import proj3d
-    M = ax.get_proj(); x, y, _ = proj3d.proj_transform(SH[:, 0], SH[:, 1], SH[:, 2], M)
-    n = 400; x0, y0 = x.min(), y.min(); sx, sy = (x.max() - x0) * 1.06, (y.max() - y0) * 1.06; x0 -= 0.03 * sx; y0 -= 0.03 * sy
-    img = np.zeros((n, n), bool); img[((y - y0) / sy * (n - 1)).astype(int), ((x - x0) / sx * (n - 1)).astype(int)] = True
-    img = ndimage.binary_fill_holes(ndimage.binary_closing(img, iterations=5))
-    c = max(find_contours(ndimage.gaussian_filter(img.astype(float), 2.5), 0.5), key=len)
-    px, py = c[:, 1] / (n - 1) * sx + x0, c[:, 0] / (n - 1) * sy + y0; yc = SH[:, 1].mean(); out = []
-    for u, w in zip(px, py):                                     # the point of the plane ML = yc that projects to (u, w)
-        A = np.array([[M[0, 0] - u * M[3, 0], M[0, 2] - u * M[3, 2]], [M[1, 0] - w * M[3, 0], M[1, 2] - w * M[3, 2]]])
-        r = -np.array([(M[0, 1] - u * M[3, 1]) * yc + M[0, 3] - u * M[3, 3], (M[1, 1] - w * M[3, 1]) * yc + M[1, 3] - w * M[3, 3]])
-        X, Z = np.linalg.solve(A, r); out.append((X, yc, Z))
-    out = np.array(out); ax.plot(out[:, 0], out[:, 1], out[:, 2], **kw)
-
-
 def cover_page(pdf):
     """All mice in one atlas space, one brain per state: every connection of the spontaneous 200 ms set, red at the unit that fires
     first and blue at the one that fires second; units coloured from driven (blue) to driver (red) by their own connections, sized by
@@ -217,7 +198,6 @@ def cover_page(pdf):
         ax.computed_zorder = False; ax.set_facecolor("none"); ax.patch.set_alpha(0)
         ax.set_xlim(LO[0], HI[0]); ax.set_ylim(LO[1], HI[1]); ax.set_zlim(LO[2], HI[2])
         ax.set_box_aspect(tuple(HI - LO), zoom=1.02); ax.view_init(elev=14.0, azim=-66.0); ax.set_axis_off()
-        _outline(ax, SH, color="0.55", lw=0.7, alpha=0.9, solid_joinstyle="round")
         ax.scatter(SH[:, 0], SH[:, 1], SH[:, 2], s=0.7, color="0.6", alpha=0.45, lw=0, depthshade=False, rasterized=True)
         k = E[E.state == st]; a, b = PA[k.a.to_numpy()], PA[k.b.to_numpy()]; m = (a + b) / 2; ok = np.isfinite(a).all(1) & np.isfinite(b).all(1)
         seg = np.concatenate([np.stack([a[ok], m[ok]], 1), np.stack([m[ok], b[ok]], 1)])
