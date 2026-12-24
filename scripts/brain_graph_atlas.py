@@ -96,7 +96,7 @@ def edge_set(kind="slow", cond="free"):
     """Connections of one timescale ('slow' 200 ms, 'fast' 25 ms; 'events_slow' / 'events_fast' for the event-aligned connections of
     `scripts/endogenous_pair_edges.py`) and condition ('free', 'flash', 'click', 'puff'; 'events', 'events_ctrl', 'events_persist',
     'events_persist_ctrl'): per session the strongest n of each state, n = the session's smallest state's count; between units of different
-    regions, labelled divisions only; event-aligned connections involving a unit that helped detect the events are left out."""
+    regions, labelled divisions only."""
     BU, PA, key = units(); rows = []
     for s in BU.session.unique():
         f = OUT / EDGE_DIR[kind] / f"{s}_edges.parquet"
