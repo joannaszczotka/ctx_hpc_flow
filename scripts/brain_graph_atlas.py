@@ -89,14 +89,15 @@ def region_mesh(regs):
     return _CACHE[key]
 
 
-EDGE_DIR = {"slow": "slow_edges", "fast": "fast_edges", "events_slow": "event_edges_L200", "events_fast": "event_edges_L25"}
+EDGE_DIR = {"slow": "slow_edges", "fast": "fast_edges", "events_slow": "event_edges_L200", "events_fast": "event_edges_L25",
+            "slow_jia": "slow_edges_jia", "fast_jia": "fast_edges_jia", "events_slow_jia": "event_edges_jia_L200", "events_fast_jia": "event_edges_jia_L25"}
 
 
 def edge_set(kind="slow", cond="free"):
     """Connections of one timescale ('slow' 200 ms, 'fast' 25 ms; 'events_slow' / 'events_fast' for the event-aligned connections of
     `scripts/endogenous_pair_edges.py`) and condition ('free', 'flash', 'click', 'puff'; 'events', 'events_ctrl', 'events_persist',
     'events_persist_ctrl'): per session the strongest n of each state, n = the session's smallest state's count; between units of different
-    regions, labelled divisions only."""
+    regions, labelled divisions only. Kinds ending in '_jia' (Jia et al.'s rule on equal data per state) keep every connection."""
     BU, PA, key = units(); rows = []
     for s in BU.session.unique():
         f = OUT / EDGE_DIR[kind] / f"{s}_edges.parquet"
@@ -112,7 +113,9 @@ def edge_set(kind="slow", cond="free"):
         if n.min() == 0:
             continue
         for st in STATES:
-            k = e[e.state == st]; k = k.loc[k.w_all.abs().sort_values(ascending=False).index[: n.min()]]
+            k = e[e.state == st]
+            if not kind.endswith("_jia"):
+                k = k.loc[k.w_all.abs().sort_values(ascending=False).index[: n.min()]]
             rows.append(pd.DataFrame(dict(session=s, mouse=s.split("_")[0], state=st, a=[key.get((s, u), -1) for u in k.leader],
                                           b=[key.get((s, u), -1) for u in k.follower], ar=k.lead_region.to_numpy(), br=k.fol_region.to_numpy(),
                                           ad=k.lead_division.to_numpy(), bd=k.fol_division.to_numpy())))

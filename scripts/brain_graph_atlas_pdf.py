@@ -2,8 +2,9 @@
 division, two source regions per page (`scripts/brain_graph_atlas.py`: each source as a row of 3D seed maps over a row of circles, one
 column per state).
 
-Order: 200 ms jitter, then 25 ms; within each, spontaneous, flash, click, puff, endogenous events, their matched random moments, persistent
-endogenous events and theirs; within each, thalamus, cortex, hippocampus, midbrain. Sources: regions of the division with >= MIN_EDGES
+Order: spontaneous, flash, click, puff at 200 ms jitter, then at 25 ms; then endogenous events, their matched random moments, persistent
+endogenous events and theirs at 200 ms, then at 25 ms; within each, thalamus, cortex, hippocampus, midbrain. --part base / events draws
+one part (pages numbered as in the whole), --front the cover, explanation and contents; pdfunite joins them. Sources: regions of the division with >= MIN_EDGES
 connections to other regions in every state (recorded in >= MIN_MICE mice), at most MAX_SEEDS per division, most mice first.
 Output (git-ignored): outputs/brain_graph_atlas/brain_graph_atlas.pdf
 Run: NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 outputs/bin/ctxflow_atlaspdf -B scripts/brain_graph_atlas_pdf.py
@@ -28,6 +29,7 @@ OUT = BG.OUT / "brain_graph_atlas" / "brain_graph_atlas.pdf"
 MIN_MICE, MIN_EDGES, MAX_SEEDS, PER_PAGE, DPI = 1, 10, 20, 2, 220
 PAGE = (8.5, 11.0)
 KINDS = [("slow", "events_slow", "200 ms jitter"), ("fast", "events_fast", "25 ms jitter")]
+RULE = "top1"
 CONDS = [("base", "free", "Spontaneous"), ("base", "flash", "Flash"), ("base", "click", "Click"), ("base", "puff", "Puff"),
          ("ev", "events", "Endogenous events"), ("ev", "events_ctrl", "Random moments matched to the endogenous events"),
          ("ev", "events_persist", "Persistent endogenous events"), ("ev", "events_persist_ctrl", "Random moments matched to the persistent events")]
@@ -48,10 +50,7 @@ BODY = [
           "back. Each region gets one curve in its dominant direction, with the same red/blue and strength rule; curve width is the "
           "number of connections."),
     ("h", "Connections"),
-    ("p", "For every pair of units we compute the directed, jitter-corrected cross-correlogram of Jia et al. (2022). A pair counts as "
-          "a connection when its directed weight is in the strongest 1 % in both the odd and the even half of the data, with the same "
-          "sign. Each session contributes the same number of connections to wake, NREM and REM (its smallest state count), so the three "
-          "columns compare directly."),
+    ("p", "CONNECTIONS"),
     ("h", "Sources"),
     ("p", f"Every region with at least {MIN_EDGES} connections to other regions in every state, up to {MAX_SEEDS} per division, "
           "ordered by number of mice. Positions within a region are schematic (random points inside the Allen region); region names "
@@ -74,6 +73,14 @@ BODY = [
     ("b", "**Matched random moments:** the same number of moments from the same stimulus-free periods; the baseline for each event set."),
 ]
 INK, MUTE, HAIR = "#1a1a1a", "0.42", "0.78"
+CONN = {"top1": "For every pair of units we compute the directed, jitter-corrected cross-correlogram of Jia et al. (2022) and its "
+                "directed weight. The connection rule is ours: in each session and state, all pairs are ranked by the size of the weight, "
+                "and a pair counts as a connection when it is in the top 1 % both in the odd and in the even half of the recording, "
+                "pointing the same way. Each session contributes the same number of connections to wake, NREM and REM (its smallest "
+                "state count).",
+        "jia": "For every pair of units we compute the directed, jitter-corrected cross-correlogram of Jia et al. (2022) and its "
+               "directed weight. A pair counts as a connection by Jia et al.'s rule: both units fire above 2 Hz and the weight exceeds "
+               "1e-6 in either direction, on all the data of each state. Every connection is drawn."}
 
 
 class Flow:
@@ -188,7 +195,7 @@ def cover_page(pdf):
     sized by their number. Beside each brain, one session's cortex x (thalamus, hippocampus) unit-pair matrix (red = the cortical unit
     fires first)."""
     BU, PA, _ = BG.units(); shl = np.load(BG.OUT / "brain_graph" / "shell.npy"); SH = np.c_[shl[:, 0], shl[:, 2], -shl[:, 1]]
-    E = BG.edge_set("slow", "free"); GREY = np.array(to_rgb("#bdbdbd")); CM = LinearSegmentedColormap.from_list("rb", [BG.BLUE, "#bdbdbd", BG.RED])
+    E = BG.edge_set("slow" + ("_jia" if RULE == "jia" else ""), "free"); GREY = np.array(to_rgb("#bdbdbd")); CM = LinearSegmentedColormap.from_list("rb", [BG.BLUE, "#bdbdbd", BG.RED])
     LO, HI = SH.min(0) - 0.1, SH.max(0) + 0.1; S, XC = 4.5, 0.385
     PM = dict(np.load(sorted((BG.OUT / "pair_matrix_example").glob("*_L200.npz"))[0]))
     CMX = LinearSegmentedColormap.from_list("lead", ["#2166ac", "#92c5de", "#ffffff", "#f4a582", "#b2182b"])
@@ -202,6 +209,8 @@ def cover_page(pdf):
     fig.add_artist(Line2D([0.135, 0.19], [0.955, 0.955], color=BG.BLUE, lw=4, solid_capstyle="butt"))
     fig.text(0.077, 0.94, "Brain-wide graph atlas", fontsize=40, fontweight="bold", color=INK, va="top")
     fig.text(0.08, 0.875, SUB, fontsize=15.5, color="0.32", va="top")
+    if RULE == "jia":
+        fig.text(0.92, 0.955, "Jia et al.'s connection rule", fontsize=10, color=MUTE, ha="right", va="center")
     nU, nM = int(np.isfinite(PA).all(1).sum()), BU.session.str.split("_").str[0].nunique()
     fig.text(0.08, 0.842, f"A survey of {nU:,} single units across the brains of {nM} mice", fontsize=10.5, color=MUTE, va="top")
     X0, X1, GAP, MH = 0.655, 0.93, 0.008, 0.115
@@ -253,7 +262,7 @@ def title_page(pdf):
     _key(fig)
     fig.add_artist(Line2D([0.08, 0.92], [0.632, 0.632], color=HAIR, lw=0.6))
     F = Flow(fig, [(0.08, 0.40), (0.52, 0.40)], 0.61, 0.05)
-    F.run(BODY)
+    F.run([(k, CONN[RULE] if t == "CONNECTIONS" else t) for k, t in BODY])
     footer(fig, 2); pdf.savefig(fig); plt.close(fig)
 
 
@@ -294,19 +303,25 @@ def footer(fig, page):
     fig.text(0.93, 0.018, str(page), fontsize=7.5, color="0.35", ha="right")
 
 
-def plan():
-    """Sections and their sources, before drawing, so the contents page can give page numbers."""
+def plan(which=("base", "ev")):
+    """Sections and their sources, before drawing, so the contents page can give page numbers. Spontaneous and stimulus sections first
+    (both timescales), then the event sections (both timescales)."""
     secs = []
-    for base, ev, kname in KINDS:
-        for typ, cond, cname in CONDS:
-            kind = base if typ == "base" else ev
-            try:
-                E = BG.edge_set(kind, cond)
-            except Exception:
+    for typ_ in ("base", "ev"):
+        for base, ev, kname in KINDS:
+            for typ, cond, cname in CONDS:
+                if typ != typ_:
+                    continue
+                kind = (base if typ == "base" else ev) + ("_jia" if RULE == "jia" else "")
                 E = None
-            for div, dname in DIVS:
-                S = BG.seeds(E, div, min_mice=MIN_MICE, min_edges=MIN_EDGES)[:MAX_SEEDS] if E is not None and len(E) else []
-                secs.append(dict(kname=kname, cname=cname, dname=dname, kind=kind, cond=cond, E=E, S=S))
+                if typ in which:
+                    try:
+                        E = BG.edge_set(kind, cond)
+                    except Exception:
+                        E = None
+                for div, dname in DIVS:
+                    S = BG.seeds(E, div, min_mice=MIN_MICE, min_edges=MIN_EDGES)[:MAX_SEEDS] if E is not None and len(E) else []
+                    secs.append(dict(kname=kname, cname=cname, dname=dname, kind=kind, cond=cond, typ=typ, E=E, S=S))
     return secs
 
 
@@ -324,28 +339,33 @@ def header(fig, s, part, parts, page):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--only", default=""); ap.add_argument("--out", default=str(OUT))
-    ap.add_argument("--front", action="store_true", help="title and contents pages only"); a = ap.parse_args(); out = Path(a.out)
+    ap.add_argument("--front", action="store_true", help="cover, explanation and contents pages only")
+    ap.add_argument("--part", default="all", choices=["all", "base", "events"], help="atlas pages of one part only (no front pages)")
+    ap.add_argument("--rule", default="top1", choices=["top1", "jia"]); a = ap.parse_args()
+    global RULE; RULE = a.rule
+    out = Path(a.out) if a.out != str(OUT) or RULE == "top1" else OUT.with_name("brain_graph_atlas_jia.pdf")
     matplotlib.rcParams.update({"font.family": "Arial", "font.size": 7, "pdf.fonttype": 42, "mathtext.fontset": "custom"})
-    secs = [s for s in plan() if a.only.lower() in f"{s['kname']} {s['cname']} {s['dname']}".lower()]
+    which = {"all": ("base", "ev"), "base": ("base",), "events": ("base", "ev")}[a.part]
+    secs = [s for s in plan(which) if a.only.lower() in f"{s['kname']} {s['cname']} {s['dname']}".lower()]
     page = 4; toc = []
     for s in secs:
-        s["pages"] = (len(s["S"]) + PER_PAGE - 1) // PER_PAGE; toc.append((s, page if s["pages"] else None)); page += s["pages"]
-    out.parent.mkdir(parents=True, exist_ok=True); t0 = time.time()
+        s["pages"] = (len(s["S"]) + PER_PAGE - 1) // PER_PAGE; s["first"] = page; toc.append((s, page if s["pages"] else None)); page += s["pages"]
+    draw = [s for s in secs if a.part == "all" or s["typ"] == {"base": "base", "events": "ev"}[a.part]]
+    out.parent.mkdir(parents=True, exist_ok=True); t0 = time.time(); n = 0
     with PdfPages(out) as pdf:
-        cover_page(pdf)
-        title_page(pdf)
-        contents_page(pdf, toc)
+        if a.part == "all" or a.front:
+            cover_page(pdf); title_page(pdf); contents_page(pdf, toc)
         if a.front:
             return
-        page = 4
-        for s in secs:
+        for s in draw:
             for part in range(s["pages"]):
+                page = s["first"] + part
                 fig = plt.figure(figsize=PAGE)
                 header(fig, s, part, s["pages"], page)
                 BG.draw_sources(fig, s["E"], s["S"][part * PER_PAGE:(part + 1) * PER_PAGE], 0.902, 0.045)
-                pdf.savefig(fig, dpi=DPI); plt.close(fig); page += 1
-                print(f"page {page - 1}: {s['kname']} / {s['cname']} / {s['dname']} ({time.time() - t0:.0f}s)", flush=True)
-    print(f"{out}: {page - 1} pages")
+                pdf.savefig(fig, dpi=DPI); plt.close(fig); n += 1
+                print(f"page {page}: {s['kname']} / {s['cname']} / {s['dname']} ({time.time() - t0:.0f}s)", flush=True)
+    print(f"{out}: {n} pages")
 
 
 if __name__ == "__main__":
