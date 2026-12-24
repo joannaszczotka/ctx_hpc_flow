@@ -294,7 +294,6 @@ def contents_page(pdf, toc):
                     fig.text(x, y - 0.004, "–", fontsize=8.8, color="0.7", va="top")
             y -= rh; fig.add_artist(Line2D([0.08, 0.92], [y + 0.004, y + 0.004], color="0.9", lw=0.4))
         y -= 0.04
-    fig.text(0.08, y, "–  no region of the division meets the source rule", fontsize=7.4, color=MUTE, va="top")
     footer(fig, 3); pdf.savefig(fig); plt.close(fig)
 
 
