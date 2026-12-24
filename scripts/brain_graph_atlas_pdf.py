@@ -17,7 +17,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from matplotlib.lines import Line2D
-from matplotlib.patches import Arc, Circle
+from matplotlib.patches import Arc, Circle, Rectangle
 import numpy as np
 import pandas as pd
 
@@ -183,11 +183,20 @@ def _key(fig):
 
 def cover_page(pdf):
     """All mice in one atlas space, one brain per state: every connection of the spontaneous 200 ms set, red at the unit that fires
-    first and blue at the one that fires second; units coloured from driven (blue) to driver (red) by their own connections, sized by
-    their number."""
+    first and blue at the one that fires second, grey where its region pair has no clear direction in that state (less than 60:40 one
+    way, or fewer than MIN_CONS connections); each unit coloured by its connections under the same rule (driver red, driven blue),
+    sized by their number. Beside each brain, one session's cortex x (thalamus, hippocampus) unit-pair matrix (red = the cortical unit
+    fires first)."""
     BU, PA, _ = BG.units(); shl = np.load(BG.OUT / "brain_graph" / "shell.npy"); SH = np.c_[shl[:, 0], shl[:, 2], -shl[:, 1]]
-    E = BG.edge_set("slow", "free"); CM = LinearSegmentedColormap.from_list("rb", [BG.BLUE, "#dcdcdc", BG.RED])
-    LO, HI = SH.min(0) - 0.1, SH.max(0) + 0.1; S, XC = 5.0, 0.6
+    E = BG.edge_set("slow", "free"); GREY = np.array(to_rgb("#bdbdbd")); CM = LinearSegmentedColormap.from_list("rb", [BG.BLUE, "#bdbdbd", BG.RED])
+    LO, HI = SH.min(0) - 0.1, SH.max(0) + 0.1; S, XC = 4.5, 0.385
+    PM = dict(np.load(sorted((BG.OUT / "pair_matrix_example").glob("*_L200.npz"))[0]))
+    CMX = LinearSegmentedColormap.from_list("lead", ["#2166ac", "#92c5de", "#ffffff", "#f4a582", "#b2182b"])
+    DIVC = {"TH": "#7A5BA6", "HPF": "#3E8E7E", "CTX": "#4d5257"}
+    def cols(st):
+        sd, td = PM[f"{st}_src_div"].astype(str), PM[f"{st}_tgt_div"].astype(str)
+        return np.flatnonzero(sd == "Isocortex"), [np.flatnonzero(td == d) for d in ("TH", "HPF")]
+    VM = float(np.percentile(np.concatenate([np.abs(PM[f"{st}_M"][np.ix_(cols(st)[0], np.concatenate(cols(st)[1]))]).ravel() for st in BG.STATES]), 95))
     fig = plt.figure(figsize=PAGE)
     fig.add_artist(Line2D([0.08, 0.135], [0.955, 0.955], color=BG.RED, lw=4, solid_capstyle="butt"))
     fig.add_artist(Line2D([0.135, 0.19], [0.955, 0.955], color=BG.BLUE, lw=4, solid_capstyle="butt"))
@@ -195,24 +204,41 @@ def cover_page(pdf):
     fig.text(0.08, 0.875, SUB, fontsize=15.5, color="0.32", va="top")
     nU, nM = int(np.isfinite(PA).all(1).sum()), BU.session.str.split("_").str[0].nunique()
     fig.text(0.08, 0.842, f"A survey of {nU:,} single units across the brains of {nM} mice", fontsize=10.5, color=MUTE, va="top")
-    for st, yc in zip(BG.STATES, (0.715, 0.46, 0.205)):
+    X0, X1, GAP, MH = 0.655, 0.93, 0.008, 0.115
+    nt = np.array([len(c) for c in cols("N")[1]]); fr = nt / nt.sum()
+    for r_, (st, yc) in enumerate(zip(BG.STATES, (0.715, 0.46, 0.205))):
         ax = fig.add_axes([XC - S / 17, yc - S / 22, S / 8.5, S / 11], projection="3d"); ax.set_proj_type("persp", focal_length=0.6)
         ax.computed_zorder = False; ax.set_facecolor("none"); ax.patch.set_alpha(0)
         ax.set_xlim(LO[0], HI[0]); ax.set_ylim(LO[1], HI[1]); ax.set_zlim(LO[2], HI[2])
         ax.set_box_aspect(tuple(HI - LO), zoom=1.02); ax.view_init(elev=14.0, azim=-66.0); ax.set_axis_off()
         ax.scatter(SH[:, 0], SH[:, 1], SH[:, 2], s=0.7, color="0.6", alpha=0.45, lw=0, depthshade=False, rasterized=True)
-        k = E[E.state == st]; a, b = PA[k.a.to_numpy()], PA[k.b.to_numpy()]; m = (a + b) / 2; ok = np.isfinite(a).all(1) & np.isfinite(b).all(1)
-        seg = np.concatenate([np.stack([a[ok], m[ok]], 1), np.stack([m[ok], b[ok]], 1)])
-        col = np.array([BG.RED] * int(ok.sum()) + [BG.BLUE] * int(ok.sum())); o = np.random.default_rng(0).permutation(len(seg))
+        k = E[E.state == st].reset_index(drop=True); a, b = PA[k.a.to_numpy()], PA[k.b.to_numpy()]; m = (a + b) / 2
+        ok = np.isfinite(a).all(1) & np.isfinite(b).all(1)
+        lo_, hi_ = np.minimum(k.ar, k.br), np.maximum(k.ar, k.br); pr = lo_ + "|" + hi_
+        g = pd.DataFrame(dict(p=pr, f=(k.ar == lo_).to_numpy())).groupby("p").f.agg(["sum", "size"])
+        clear = pr.map(((2 * g["sum"] - g["size"]).abs() / g["size"]).where(g["size"] >= BG.MIN_CONS, 0.0)).to_numpy() >= 0.2   # >= 60:40 one way
+        cr = np.where(clear[:, None], np.array(to_rgb(BG.RED)), GREY); cb = np.where(clear[:, None], np.array(to_rgb(BG.BLUE)), GREY)
+        seg = np.concatenate([np.stack([a[ok], m[ok]], 1), np.stack([m[ok], b[ok]], 1)]); col = np.concatenate([cr[ok], cb[ok]])
+        o = np.random.default_rng(0).permutation(len(seg))
         ax.add_collection3d(Line3DCollection(seg[o], colors=col[o], linewidths=0.3, alpha=0.07, rasterized=True))
-        out_ = np.bincount(k.a, minlength=len(PA)); in_ = np.bincount(k.b, minlength=len(PA)); deg = out_ + in_; v = deg > 0
-        di = np.where(v, (out_ - in_) / np.maximum(deg, 1), np.nan); o = np.argsort(deg[v]); P = PA[v][o]
-        ax.scatter(P[:, 0], P[:, 1], P[:, 2], s=1.2 + 14 * np.sqrt(deg[v][o] / deg.max()), c=di[v][o], cmap=CM, vmin=-1, vmax=1, lw=0,
-                   depthshade=False, rasterized=True)
-        ax.set_xlim(LO[0], HI[0]); ax.set_ylim(LO[1], HI[1]); ax.set_zlim(LO[2], HI[2])
-        fig.text(0.08, yc + 0.01, BG.SNAME[st], color=BG.SCOL[st], fontsize=19, fontweight="bold", va="center")
-    ax = fig.add_axes([0.08, 0.082, 0.16, 0.009]); ax.imshow(np.linspace(-1, 1, 256)[None], cmap=CM, aspect="auto"); ax.axis("off")
-    fig.text(0.08, 0.075, "driven", fontsize=7.6, color=MUTE, va="top"); fig.text(0.24, 0.075, "driver", fontsize=7.6, color=MUTE, va="top", ha="right")
+        n = len(PA); w8 = clear.astype(float); deg = np.bincount(k.a, minlength=n) + np.bincount(k.b, minlength=n); v = deg > 0
+        di = np.where(v, (np.bincount(k.a, weights=w8, minlength=n) - np.bincount(k.b, weights=w8, minlength=n)) / np.maximum(deg, 1), np.nan)
+        o = np.argsort(deg[v]); P = PA[v][o]
+        ax.scatter(P[:, 0], P[:, 1], P[:, 2], s=1.2 + 14 * np.sqrt(deg[v][o] / deg.max()), c=di[v][o], cmap=CM, vmin=-1, vmax=1, lw=0, depthshade=False, rasterized=True)
+        fig.text(0.06, yc + 0.01, BG.SNAME[st], color=BG.SCOL[st], fontsize=19, fontweight="bold", va="center")
+        M = PM[f"{st}_M"]; r, cj = cols(st); y0 = yc - MH / 2 + 0.01; x = X0
+        fig.add_artist(Rectangle((X0 - 0.009, y0), 0.004, MH, transform=fig.transFigure, color=DIVC["CTX"], lw=0))
+        fig.text(X0 - 0.016, y0 + MH / 2, "cortex", rotation=90, ha="right", va="center", fontsize=7.6, color=DIVC["CTX"], fontweight="bold")
+        for kk, (d, c) in enumerate(zip(("TH", "HPF"), cj)):
+            wd = (X1 - X0 - GAP) * fr[kk]; axm = fig.add_axes([x, y0, wd, MH])
+            axm.imshow(M[np.ix_(r, c)], aspect="auto", cmap=CMX, vmin=-VM, vmax=VM, interpolation="nearest", rasterized=True); axm.axis("off")
+            if r_ == 0:
+                fig.add_artist(Rectangle((x, y0 + MH + 0.007), wd, 0.006, transform=fig.transFigure, color=DIVC[d], lw=0))
+                fig.text(x + wd / 2, y0 + MH + 0.017, {"TH": "thalamus", "HPF": "hippocampus"}[d], ha="center", va="bottom", fontsize=7.6, color=DIVC[d], fontweight="bold")
+            x += wd + GAP
+    ax = fig.add_axes([0.655, 0.112, 0.2, 0.009]); ax.imshow(np.linspace(-1, 1, 256)[None], cmap=CM, aspect="auto"); ax.axis("off")
+    fig.text(0.655, 0.105, "driven", fontsize=7.6, color=MUTE, va="top"); fig.text(0.855, 0.105, "driver", fontsize=7.6, color=MUTE, va="top", ha="right")
+    fig.text(0.755, 0.105, "balanced", fontsize=7.6, color=MUTE, va="top", ha="center")
     pdf.savefig(fig, dpi=300); plt.close(fig)
 
 
