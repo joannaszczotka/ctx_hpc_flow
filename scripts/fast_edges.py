@@ -1,18 +1,17 @@
-"""Reproducible fast directed connections (25 ms jitter) between single units, per session and condition.
+"""Directed connections between single units (Jia et al. 2022), per session and condition.
 
 From the stored per-window / per-block terms of scripts/all_pairs.py. For each condition (stimulus-free windows of each state;
-each stimulus type within each state), pairs with both units >= MIN_HZ; directed weight from all blocks of the condition and
-from odd and even blocks separately. A pair is a reproducible connection if it is among the strongest TOP_PCT % (|weight|)
-in both the odd and the even blocks with the same sign; leader = the unit that fires first (weight sign). Noise control:
-pairs in the top TOP_PCT % of both halves with opposite signs. For the stimulus-free states the same counts are also
-computed with wake and NREM windows subsampled to the session's REM windows (matched).
+each stimulus type within each state), every pair of units both firing above MIN_HZ (Jia et al.: 2 Hz) gets Jia et al.'s directed
+weight (jitter-corrected CCG, mean over the lag window, normalised by sqrt(fr_i fr_j) in Hz) from all blocks of the condition. A
+pair is a connection when |weight| > THR (Jia et al.'s threshold, 1e-6); leader = the unit that fires first (weight sign). For the
+stimulus-free states the same counts are also computed with wake and NREM windows subsampled to the session's REM windows
+(matched).
 
 Outputs (git-ignored) in outputs/fast_edges/: <session>_edges.parquet (one row per connection: condition, state, leader
-and follower unit index, probe, region, division, cortical layer, weight all / odd / even), <session>_tested.parquet (tested
-pairs per condition and unordered region pair, with division and layer labels) and <session>_counts.parquet (connections
-and noise control per condition, full and matched). Timescale from the environment: CTXFLOW_EDGE_L=25 (default, Jia et al.'s
-25 ms jitter, weight over +-13 ms, outputs/fast_edges/) or 200 (200 ms jitter, +-100 ms, outputs/slow_edges/); weights are
-Jia et al.'s mean over the lags. Process name ctxflow_fastedge:
+and follower unit index, probe, region, division, cortical layer, |weight|), <session>_tested.parquet (tested pairs per
+condition and unordered region pair) and <session>_counts.parquet (connections per condition, full and matched). Timescale from
+the environment: CTXFLOW_EDGE_L=25 (default, Jia et al.'s 25 ms jitter, weight over +-13 ms, outputs/fast_edges/) or 200 (200 ms
+jitter, +-100 ms, outputs/slow_edges/, the same threshold). Process name ctxflow_fastedge:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_fastedge -B \\
         scripts/fast_edges.py --workers 8 > outputs/fast_edges/run.log 2>&1
 """
@@ -28,7 +27,7 @@ from flowccg.jitter_ccg import WEIGHT_WIN                                 # noqa
 L = int(os.environ.get("CTXFLOW_EDGE_L", "25"))
 RUN, OUT = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / ("fast_edges" if L == 25 else "slow_edges")
 ATLAS = Path.home() / ".brainglobe" / "allen_mouse_25um_v1.2"
-STATES, MIN_HZ, TOP_PCT = ["W", "N", "R"], 0.5, 1.0
+STATES, MIN_HZ, THR = ["W", "N", "R"], 2.0, 1e-6
 DIV = ["Isocortex", "OLF", "HPF", "CTXsp", "STR", "PAL", "TH", "HY", "MB", "P", "MY", "CB"]
 SUBIC = {"SUB", "ProS", "PRE", "POST", "PAR"}
 
@@ -69,14 +68,10 @@ def weights(d, spk, ntr, sel, ia, ib):
 
 
 def detect(d, spk, ntr, sel, ia, ib):
-    w_all, fr = weights(d, spk, ntr, sel, ia, ib)
-    w_o, _ = weights(d, spk, ntr, sel[1::2], ia, ib); w_e, _ = weights(d, spk, ntr, sel[0::2], ia, ib)
-    ok = (fr[ia] >= MIN_HZ) & (fr[ib] >= MIN_HZ) & np.isfinite(w_o) & np.isfinite(w_e) & np.isfinite(w_all)
-    if ok.sum() < 100: return None
-    to, te = np.percentile(np.abs(w_o[ok]), 100 - TOP_PCT), np.percentile(np.abs(w_e[ok]), 100 - TOP_PCT)
-    big = ok & (np.abs(w_o) >= to) & (np.abs(w_e) >= te)
-    same = big & (np.sign(w_o) == np.sign(w_e)); opp = big & (np.sign(w_o) != np.sign(w_e))
-    return dict(ok=ok, same=np.flatnonzero(same), n_opp=int(opp.sum()), w_all=w_all, w_o=w_o, w_e=w_e)
+    w, fr = weights(d, spk, ntr, sel, ia, ib)
+    ok = (fr[ia] > MIN_HZ) & (fr[ib] > MIN_HZ) & np.isfinite(w)
+    if not ok.any(): return None
+    return dict(ok=ok, conn=np.flatnonzero(ok & (np.abs(w) > THR)), w_all=w)
 
 
 def one_session(f):
@@ -104,13 +99,12 @@ def one_session(f):
             if r is None: continue
             t = pd.DataFrame({"A": A[r["ok"]], "B": B[r["ok"]]}).value_counts().rename("n").reset_index()
             tested.append(t.assign(cond=c, state=st))
-            e = r["same"]; lead = np.where(r["w_all"][e] >= 0, ia[e], ib[e]); fol = np.where(r["w_all"][e] >= 0, ib[e], ia[e])
-            Ed = pd.DataFrame({"cond": c, "state": st, "leader": lead, "follower": fol, "w_all": np.abs(r["w_all"][e]),
-                               "w_odd": r["w_o"][e] * np.sign(r["w_all"][e]), "w_even": r["w_e"][e] * np.sign(r["w_all"][e])})
+            e = r["conn"]; lead = np.where(r["w_all"][e] >= 0, ia[e], ib[e]); fol = np.where(r["w_all"][e] >= 0, ib[e], ia[e])
+            Ed = pd.DataFrame({"cond": c, "state": st, "leader": lead, "follower": fol, "w_all": np.abs(r["w_all"][e])})
             for k in ("probe", "region", "division", "layer"):
                 Ed[f"lead_{k}"] = U[k].to_numpy()[lead]; Ed[f"fol_{k}"] = U[k].to_numpy()[fol]
             edges.append(Ed)
-            counts.append(dict(cond=c, state=st, matched=False, n_tested=int(r["ok"].sum()), n_edges=len(e), n_opp=r["n_opp"], n_blocks=int(sel.size)))
+            counts.append(dict(cond=c, state=st, matched=False, n_tested=int(r["ok"].sum()), n_edges=len(e), n_blocks=int(sel.size)))
         nR = int((fs == "R").sum())
         if nR >= 4:
             for st in ("W", "N"):
@@ -119,11 +113,11 @@ def one_session(f):
                 for rep in range(3):
                     r = detect(dF, z["free_spk"], z["free_ntr"], np.sort(rng.choice(sel, nR, replace=False)), ia, ib)
                     if r is not None:
-                        counts.append(dict(cond="free", state=st, matched=True, rep=rep, n_tested=int(r["ok"].sum()), n_edges=len(r["same"]),
-                                           n_opp=r["n_opp"], n_blocks=nR))
+                        counts.append(dict(cond="free", state=st, matched=True, rep=rep, n_tested=int(r["ok"].sum()), n_edges=len(r["conn"]),
+                                           n_blocks=nR))
             r = detect(dF, z["free_spk"], z["free_ntr"], np.flatnonzero(fs == "R"), ia, ib)
             if r is not None:
-                counts.append(dict(cond="free", state="R", matched=True, rep=0, n_tested=int(r["ok"].sum()), n_edges=len(r["same"]), n_opp=r["n_opp"], n_blocks=nR))
+                counts.append(dict(cond="free", state="R", matched=True, rep=0, n_tested=int(r["ok"].sum()), n_edges=len(r["conn"]), n_blocks=nR))
         OUT.mkdir(parents=True, exist_ok=True)
         for name, parts in (("edges", edges), ("tested", tested)):
             df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()

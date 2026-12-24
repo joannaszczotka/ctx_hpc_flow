@@ -14,7 +14,7 @@ THE EVENT is the one drawn in Figures 10 and 11 (`scripts/raster_example.py`):
               states) and R. The whole state is used, with no cap on its length.
 
 ALL UNITS (CTXFLOW_ENDO_ALL=1): every unit of the population detects the events and carries the pattern, one event set per population
-(fold 0, role "all"); written to outputs/endogenous_events_all/; with CTXFLOW_ENDO_MINU=n a population needs n units instead of 16
+(fold 0, role "all"); written to outputs/endogenous_events_all/; a population needs >= 8 units (CTXFLOW_ENDO_MINU=n: n units, written to *_u<n>)
 (written to outputs/endogenous_events_all_u<n>/). Otherwise TWO FOLDS: each population is split at random into halves; in fold 0 one half detects the events and the other is held out,
 in fold 1 the roles swap. Everything measured AROUND an event (its persistence here; its drivers downstream) is measured on
 the held-out half, which took no part in choosing the event.
@@ -47,8 +47,8 @@ from pattern_peaks import find_peaks                                      # noqa
 
 RUN, SR = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "sequence_raster"
 ALL = os.environ.get("CTXFLOW_ENDO_ALL", "") == "1"     # all units detect, no held-out half
-MIN_POP = int(os.environ.get("CTXFLOW_ENDO_MINU", "16"))  # all-units mode: units a population needs (16 = the two-fold minimum)
-OUT = ROOT / "outputs" / (("endogenous_events_all" + (f"_u{MIN_POP}" if MIN_POP != 16 else "")) if ALL else "endogenous_events")
+MIN_POP = int(os.environ.get("CTXFLOW_ENDO_MINU", "8"))   # all-units mode: units a population needs
+OUT = ROOT / "outputs" / (("endogenous_events_all" + (f"_u{MIN_POP}" if MIN_POP != 8 else "")) if ALL else "endogenous_events")
 BIN_MS, SMOOTH_MS, SEP_MS, GUARD_MS, NULL_PCT, MIN_HZ = 10, 20, 300, 400, 99.9, 1.0
 MIN_HALF = 8                     # units per half; a population needs twice this
 LAGS_MS = (-50, -20, 20, 50, 100, 200)

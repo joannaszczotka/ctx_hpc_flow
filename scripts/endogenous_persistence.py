@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 
 ALL = os.environ.get("CTXFLOW_ENDO_ALL", "") == "1"     # the events of the all-units detector
 RUN = ROOT / "outputs" / "all_pairs"
-_SUF = (f"_u{os.environ['CTXFLOW_ENDO_MINU']}" if os.environ.get("CTXFLOW_ENDO_MINU", "16") != "16" else "")
+_SUF = (f"_u{os.environ['CTXFLOW_ENDO_MINU']}" if os.environ.get("CTXFLOW_ENDO_MINU", "8") != "8" else "")
 EV = ROOT / "outputs" / (("endogenous_events_all" + _SUF) if ALL else "endogenous_events")
 OUT = ROOT / "outputs" / (("endogenous_persistence_all" + _SUF) if ALL else "endogenous_persistence")
 BIN_MS, SIGMA_MS, CUT_SIG = 5, 25, 5
