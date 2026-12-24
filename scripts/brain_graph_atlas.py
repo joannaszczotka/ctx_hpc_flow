@@ -11,6 +11,8 @@ A seed map takes one source region and draws every connection between it and a u
 state, of the source with that unit's region (|source first - other first| / all, pooled over mice; regions with < MIN_CONS connections
 count as balanced). The circle shows the same per target region: regions on a ring grouped by division (front to back within a division),
 one curve per target region in its dominant direction, width proportional to its connections with the source, the same intensity rule.
+Region names follow Allen: the histology spellings of the subiculum are merged into SUB, the collicular layers into SCm (motor-related:
+intermediate and deep layers) and SCs (sensory-related: superficial layers).
 """
 from pathlib import Path
 import numpy as np
@@ -31,7 +33,8 @@ DIV_COL = {"Isocortex": "#4d5257", "HPF": "#2E9C8A", "TH": "#7A5BA6", "MB": "#D9
 DIV_LAB = {"Isocortex": "cortex", "HPF": "hippocampus", "TH": "thalamus", "MB": "midbrain", "STR": "striatum", "P": "pons", "PAL": "pallidum",
            "HY": "hypothalamus", "CB": "cerebellum", "OLF": "olfactory", "CTXsp": "cortical subplate", "MY": "medulla"}
 GENERIC = {"TH", "MB", "HPF", "root", "FC", "Isocortex", "STR", "P", "CB", "HY", "PAL"}
-SC_DEEP = ("SCig", "SCiw", "SCdg", "SCdw")
+ALIAS = {"Subi": "SUB", "Subic": "SUB", "Subicular": "SUB", "SCig": "SCm", "SCiw": "SCm", "SCdg": "SCm", "SCdw": "SCm",
+         "SCzo": "SCs", "SCsg": "SCs", "SCop": "SCs"}   # histology spellings of the subiculum -> SUB; collicular layers -> Allen's SCm / SCs
 MIN_CONS, STEP, RING_MIN = 4, 6, 3
 
 _CACHE = {}
@@ -86,15 +89,25 @@ def region_mesh(regs):
     return _CACHE[key]
 
 
+EDGE_DIR = {"slow": "slow_edges", "fast": "fast_edges", "events_slow": "event_edges_L200", "events_fast": "event_edges_L25"}
+
+
 def edge_set(kind="slow", cond="free"):
-    """Connections of one timescale ('slow' 200 ms, 'fast' 25 ms) and condition ('free', 'flash', 'click', 'puff'): per session the
-    strongest n of each state, n = the session's smallest state's count; between units of different regions, labelled divisions only."""
+    """Connections of one timescale ('slow' 200 ms, 'fast' 25 ms; 'events_slow' / 'events_fast' for the event-aligned connections of
+    `scripts/endogenous_pair_edges.py`) and condition ('free', 'flash', 'click', 'puff'; 'events', 'events_ctrl', 'events_persist',
+    'events_persist_ctrl'): per session the strongest n of each state, n = the session's smallest state's count; between units of different
+    regions, labelled divisions only; event-aligned connections involving a unit that helped detect the events are left out."""
     BU, PA, key = units(); rows = []
     for s in BU.session.unique():
-        f = OUT / f"{kind}_edges" / f"{s}_edges.parquet"
+        f = OUT / EDGE_DIR[kind] / f"{s}_edges.parquet"
         if not f.exists():
             continue
-        e = pd.read_parquet(f); e = e[e.cond == cond]
+        e = pd.read_parquet(f)
+        if not len(e):
+            continue
+        e = e[e.cond == cond]
+        if "det" in e:
+            e = e[~e.det]
         n = e.groupby("state").size().reindex(STATES).fillna(0).astype(int)
         if n.min() == 0:
             continue
@@ -106,8 +119,8 @@ def edge_set(kind="slow", cond="free"):
     if not rows:
         return pd.DataFrame(columns=["session", "mouse", "state", "a", "b", "ar", "br", "ad", "bd"])
     E = pd.concat(rows, ignore_index=True)
-    for side in ("ar", "br"):                                                       # the deep layers of the superior colliculus as one region
-        E[side] = E[side].where(~E[side].isin(SC_DEEP), "SC deep")
+    for side in ("ar", "br"):
+        E[side] = E[side].replace(ALIAS)
     return E[(E.a >= 0) & (E.b >= 0) & (E.ar != E.br) & E.ad.isin(DIVS_OK) & E.bd.isin(DIVS_OK)].reset_index(drop=True)
 
 
@@ -129,7 +142,7 @@ def _ring(E, regs_src=None, min_n=RING_MIN):
     """Region positions on the ring: grouped by division, front to back (mean unit position) within a division. With regs_src, only the
     regions with >= min_n connections to that source over all states, and the source itself."""
     BU, PA, _ = units()
-    ap = BU.assign(r=BU.region.where(~BU.region.isin(SC_DEEP), "SC deep")).groupby("r").ap.mean()
+    ap = BU.assign(r=BU.region.replace(ALIAS)).groupby("r").ap.mean()
     if regs_src is not None:
         k = E[E.ar.isin(regs_src) ^ E.br.isin(regs_src)]
         oth = pd.concat([k[~k.ar.isin(regs_src)][["ar", "ad"]].set_axis(["r", "d"], axis=1), k[~k.br.isin(regs_src)][["br", "bd"]].set_axis(["r", "d"], axis=1)])
@@ -147,10 +160,10 @@ def _ring(E, regs_src=None, min_n=RING_MIN):
 def _panel3d(ax, E, regs, st):
     BU, PA, _ = units(); TRI, LO, HI = brain_mesh()
     ax.computed_zorder = False
-    ax.add_collection3d(Poly3DCollection(TRI, facecolor=(0.55, 0.55, 0.58, 0.03), edgecolor=(0, 0, 0, 0), linewidths=0))
-    RT = region_mesh(tuple(regs) if regs != ("SC deep",) else SC_DEEP)
+    ax.add_collection3d(Poly3DCollection(TRI, facecolor=(0.55, 0.55, 0.58, 0.03), edgecolor=(0, 0, 0, 0), linewidths=0, rasterized=True))
+    RT = region_mesh(tuple(regs))
     if len(RT):
-        ax.add_collection3d(Poly3DCollection(RT, facecolor=(0.2, 0.2, 0.22, 0.12), edgecolor=(0, 0, 0, 0), linewidths=0))
+        ax.add_collection3d(Poly3DCollection(RT, facecolor=(0.2, 0.2, 0.22, 0.12), edgecolor=(0, 0, 0, 0), linewidths=0, rasterized=True))
     k = E[(E.state == st) & (E.ar.isin(regs) ^ E.br.isin(regs))]
     sa = k.ar.isin(regs).to_numpy(); su_ = np.where(sa, k.a, k.b); pu_ = np.where(sa, k.b, k.a); sfirst = sa
     ps, pp = PA[su_], PA[pu_]; ok = np.isfinite(ps).all(1) & np.isfinite(pp).all(1)
@@ -160,9 +173,9 @@ def _panel3d(ax, E, regs, st):
     if ok.any():
         cols = np.zeros((ok.sum(), 4)); cols[:] = to_rgba(BLUE); cols[sfirst[ok]] = to_rgba(RED)
         cols[:, 3] = 0.03 + 0.55 * cons.reindex(preg[ok]).to_numpy() ** 1.5
-        ax.add_collection3d(Line3DCollection(np.stack([ps[ok], pp[ok]], 1), colors=cols, linewidths=0.45))
-        q = np.unique(pu_[ok]); ax.scatter(PA[q, 0], PA[q, 1], PA[q, 2], s=1.0, color="#9a9a9a", lw=0, alpha=0.7, depthshade=False)
-        q = np.unique(su_[ok]); ax.scatter(PA[q, 0], PA[q, 1], PA[q, 2], s=3.0, color="#111111", lw=0, alpha=0.95, depthshade=False, zorder=10)
+        ax.add_collection3d(Line3DCollection(np.stack([ps[ok], pp[ok]], 1), colors=cols, linewidths=0.45, rasterized=True))
+        q = np.unique(pu_[ok]); ax.scatter(PA[q, 0], PA[q, 1], PA[q, 2], s=1.0, color="#9a9a9a", lw=0, alpha=0.7, depthshade=False, rasterized=True)
+        q = np.unique(su_[ok]); ax.scatter(PA[q, 0], PA[q, 1], PA[q, 2], s=3.0, color="#111111", lw=0, alpha=0.95, depthshade=False, zorder=10, rasterized=True)
     ax.set_xlim(LO[0], HI[0]); ax.set_ylim(LO[1], HI[1]); ax.set_zlim(LO[2], HI[2])
     ax.set_box_aspect(tuple(HI - LO), zoom=1.35); ax.view_init(elev=12.0, azim=112.0); ax.set_axis_off()
     return int(ok.sum()), (float(sfirst[ok].mean()) if ok.any() else np.nan)
@@ -194,37 +207,47 @@ def _panel_ring(ax, E, regs, name, st, ring, wmax):
         if np.cos(a) < 0:
             rot += 180; ha = "right"
         src_lab = r in regs
-        ax.text(x, y, r, fontsize=5.2 if not src_lab else 6, rotation=rot, rotation_mode="anchor", ha=ha, va="center",
+        ax.text(x, y, r, fontsize=6.3 if not src_lab else 7.2, rotation=rot, rotation_mode="anchor", ha=ha, va="center",
                 color="#111111" if src_lab else "0.35", fontweight="bold" if src_lab else "normal")
     ax.scatter([s_xy[0]], [s_xy[1]], s=14, color="#111111", zorder=4)
     ax.set_xlim(-1.45, 1.45); ax.set_ylim(-1.45, 1.45); ax.set_aspect("equal"); ax.axis("off")
 
 
-def atlas_rows(E, seed_list, dpi=110):
-    """For each source (a region name, or a (name, regions) pair): a row of 3D seed maps and, under it, a row of circles; one column
-    per state. Returns the per-row numbers (connections, share in which the source fires first)."""
-    seed_list = [(s, (s,)) if isinstance(s, str) else s for s in seed_list]
-    NR = len(seed_list); H3, HC = 1.75, 2.35
-    fig = plt.figure(figsize=(7.2, NR * (H3 + HC) + 0.35), dpi=dpi); FH = NR * (H3 + HC) + 0.35; out = []
+def draw_sources(fig, E, seed_list, y_top, y_bottom, state_labels=True, x0=0.07, colw=0.31):
+    """Draw sources between figure heights y_top and y_bottom: per source a row of 3D seed maps and, under it, a row of circles, one
+    column per state. Returns the per-row numbers (connections, share in which the source fires first)."""
+    seed_list = [(s, (s,)) if isinstance(s, str) else s for s in seed_list]; NR = len(seed_list)
+    RH = (y_top - y_bottom) / NR; h3 = RH * 0.47; hc = RH - h3; out = []
     for r_, (name, regs) in enumerate(seed_list):
-        y_top = 1 - (0.3 + r_ * (H3 + HC)) / FH
-        ring = _ring(E, tuple(regs))
+        yt = y_top - r_ * RH; ring = _ring(E, tuple(regs))
         k = E[E.ar.isin(regs) ^ E.br.isin(regs)]; sa = k.ar.isin(regs).to_numpy(); preg = np.where(sa, k.br, k.ar)
         wmax = max(pd.Series(preg).groupby([k.state.to_numpy(), preg]).size().max() if len(k) else 1, 1)
         for j, st in enumerate(STATES):
-            x0 = 0.07 + j * 0.31
-            ax = fig.add_axes([x0, y_top - H3 / FH, 0.31, H3 / FH], projection="3d")
+            xl = x0 + j * colw
+            ax = fig.add_axes([xl, yt - h3, colw, h3], projection="3d")
             n, sf = _panel3d(ax, E, tuple(regs), st)
-            axc = fig.add_axes([x0 + 0.01, y_top - (H3 + HC) / FH, 0.29, HC / FH])
+            axc = fig.add_axes([xl + 0.01, yt - h3 - hc, colw - 0.02, hc])
             _panel_ring(axc, E, tuple(regs), name, st, ring, wmax)
-            fig.text(x0 + 0.29, y_top - H3 / FH + 0.08 / FH, f"{n:,}", fontsize=6.5, color="0.35", ha="right")
-            if r_ == 0:
-                fig.text(x0 + 0.155, 1 - 0.12 / FH, SNAME[st], color=SCOL[st], fontsize=9, fontweight="bold", ha="center")
+            fig.text(xl + colw - 0.02, yt - h3 + 0.08 * h3, f"{n:,} connections", fontsize=6.5, color="0.35", ha="right")
+            if r_ == 0 and state_labels:
+                fig.text(xl + colw / 2, yt + 0.004, SNAME[st], color=SCOL[st], fontsize=9, fontweight="bold", ha="center", va="bottom")
             out.append(dict(source=name, state=SNAME[st], connections=n, source_first=round(sf, 3) if np.isfinite(sf) else np.nan))
-        fig.text(0.055, y_top - (H3 + HC) / 2 / FH, f"source: {name}", color="0.15", fontsize=8.5, fontweight="bold", ha="right", va="center", rotation=90)
-    plt.show()
-    T = pd.DataFrame(out)
+        fig.text(x0 - 0.015, yt - RH / 2, f"source: {name}", color="0.15", fontsize=8.5, fontweight="bold", ha="right", va="center", rotation=90)
+    return pd.DataFrame(out)
+
+
+def share_table(T, seed_list):
+    seed_list = [(s, (s,)) if isinstance(s, str) else s for s in seed_list]
     return T.pivot(index="source", columns="state", values="source_first").reindex(index=[s[0] for s in seed_list], columns=[SNAME[x] for x in STATES]) if len(T) else T
+
+
+def atlas_rows(E, seed_list, dpi=150):
+    """One tall figure: every source as a row of 3D seed maps over a row of circles; returns the share table."""
+    NR = len(seed_list); FH = NR * 4.1 + 0.35
+    fig = plt.figure(figsize=(7.2, FH), dpi=dpi)
+    T = draw_sources(fig, E, seed_list, 1 - 0.3 / FH, 0.02 / FH)
+    plt.show()
+    return share_table(T, seed_list)
 
 
 def per_mouse(E, seed_list, wil):
