@@ -299,6 +299,83 @@ def contents_page(pdf, toc):
     footer(fig, 3); pdf.savefig(fig); plt.close(fig)
 
 
+LIMITS = [
+    ("h", "Timing, not causal drive"),
+    ("p", "A connection says that one unit's spikes tend to be followed, within the window, by an excess of the other unit's spikes, more "
+          "than they are preceded by them: an asymmetry in co-firing. \"Red, the source fires first\" means exactly that. It does not show "
+          "that one neuron drives the other: a common input reaching the two units at different delays produces the same pattern, and "
+          "nothing here was manipulated."),
+    ("h", "Peaks and troughs"),
+    ("p", "The directed weight compares spikes after with spikes before. It is positive both when the other unit fires more just after "
+          "the source (a peak) and when it is silent just before the source fires (a trough), which can reflect suppression in the other "
+          "direction. PEAKS"),
+    ("h", "What each timescale can see"),
+    ("p", "Jitter correction keeps only timing finer than the jitter window, and the weight sums lags up to half of it. Delays inside that "
+          "range are read correctly; delays just beyond it appear as a weak lead in the opposite direction (18–40 ms at 25 ms jitter, "
+          "60–120 ms at 100 ms jitter). The 25 ms pages therefore show only the fastest interactions; the 200 ms pages include slow "
+          "co-modulation such as UP-state onsets in NREM and theta-paced timing in REM."),
+    ("h", "The connection rule"),
+    ("p", "RULE"),
+    ("h", "Amount of data"),
+    ("p", "DATA"),
+    ("h", "Averages over everything in a state"),
+    ("p", "Spontaneous connections use every stimulus-free second of a state, without selecting any particular events. Whatever happens in "
+          "those seconds, such as UP-state onsets in NREM, theta in REM, ripples and co-activation events, is averaged together, so a "
+          "connection describes the state's average timing order, not the timing at any specific kind of event."),
+    ("h", "Sampling"),
+    ("p", "Only regions reached by the probes appear, and some, such as entorhinal cortex, were not sampled. Regions with few units or "
+          "mice give unstable pictures. Unit positions within a region are schematic (random points inside the Allen region), and all "
+          "mice are pooled in one atlas space."),
+    ("h", "Descriptive, not tested"),
+    ("p", "The pages carry no statistics. A pattern seen in the atlas becomes a result only after a per-mouse test."),
+]
+LIMITS_TXT = {
+    "top1": {"PEAKS": "In the spontaneous 200 ms set most connections are peak-driven (87–88 % in wake and NREM; 67 % in REM, where theta "
+                      "rhythm adds troughs). Connections of SNr in NREM are mostly trough-driven and read better as suppression.",
+             "RULE": "A pair counts as a connection when, within a session and state, it is among the strongest 1 % of pairs in both halves "
+                     "of that state's recording (alternate windows), pointing the same way. This rule is ours, not Jia et al.'s (a companion "
+                     "atlas uses their fixed weight threshold). The number of connections reflects how reproducible the ranking is, not how "
+                     "much coupling there is, and each session contributes the same number to every state (its smallest state's count), so "
+                     "absolute counts are not comparable across states, only their directions.",
+             "DATA": "Spontaneous activity has many trials and its connections are reliable: an estimated 0.2–5 % false connections at 100 "
+                     "and 200 ms (pairs in the top 1 % of both halves with opposite signs). Stimulus conditions and REM-locked event sets "
+                     "have few trials, and many of their connections are noise; those pages are shown for completeness."},
+    "jia": {"PEAKS": "Checked on the companion 1 % atlas (spontaneous, 200 ms), most connections are peak-driven (87–88 % in wake and NREM; "
+                     "67 % in REM, where theta rhythm adds troughs). Connections of SNr in NREM are mostly trough-driven and read better as "
+                     "suppression.",
+            "RULE": "A pair counts as a connection by Jia et al.'s rule: both units fire above 2 Hz and the weight exceeds 1e-6 in either "
+                    "direction, on all the data of each state. A fixed threshold does not take noise into account: with less data, more "
+                    "pairs pass by chance. The number of connections therefore depends on the amount of data and is not comparable across "
+                    "states; every connection is drawn.",
+            "DATA": "Spontaneous activity has many trials; at 100 and 200 ms REM passes the threshold at about the same rate as NREM. With "
+                    "fewer trials (25 ms in REM, the stimulus conditions, the event sets) many of the pairs that pass are noise; those pages "
+                    "are shown for completeness."},
+}
+
+
+def limitations_page(pdf, page):
+    fig = plt.figure(figsize=PAGE)
+    fig.text(0.08, 0.95, "Limitations", fontsize=24, fontweight="bold", color=INK, va="top")
+    F = Flow(fig, [(0.08, 0.40), (0.52, 0.40)], 0.89, 0.05)
+    blocks = []
+    for k, t in LIMITS:
+        for key, val in LIMITS_TXT[RULE].items():
+            t = t.replace(key, val)
+        blocks.append((k, t))
+    secs = []
+    for k, t in blocks:
+        if k == "h" or not secs: secs.append([])
+        secs[-1].append((k, t))
+    hs = [sum(F.height(k, t) for k, t in sec) for sec in secs]; half = sum(hs) / 2; acc = 0.0
+    for sec, h in zip(secs, hs):                                           # balance the two columns
+        if F.ci == 0 and acc > 0 and acc + h / 2 > half:
+            F.ci, F.y = 1, F.yt
+        for k, t in sec:
+            F.block(k, t)
+        acc += h
+    footer(fig, page); pdf.savefig(fig); plt.close(fig)
+
+
 def footer(fig, page):
     fig.text(0.07, 0.018, "Brain-wide graph atlas", fontsize=7, color="0.55")
     fig.text(0.93, 0.018, str(page), fontsize=7.5, color="0.35", ha="right")
@@ -342,10 +419,16 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--only", default=""); ap.add_argument("--out", default=str(OUT))
     ap.add_argument("--front", action="store_true", help="cover, explanation and contents pages only")
     ap.add_argument("--part", default="all", choices=["all", "base", "events"], help="atlas pages of one part only (no front pages)")
-    ap.add_argument("--rule", default="top1", choices=["top1", "jia"]); a = ap.parse_args()
+    ap.add_argument("--rule", default="top1", choices=["top1", "jia"])
+    ap.add_argument("--limits", type=int, default=0, help="only the limitations page, numbered as given"); a = ap.parse_args()
     global RULE; RULE = a.rule
     out = Path(a.out) if a.out != str(OUT) or RULE == "top1" else OUT.with_name("brain_graph_atlas_jia.pdf")
     matplotlib.rcParams.update({"font.family": "Arial", "font.size": 7, "pdf.fonttype": 42, "mathtext.fontset": "custom"})
+    if a.limits:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with PdfPages(out) as pdf:
+            limitations_page(pdf, a.limits)
+        print(f"{out}: limitations page {a.limits}"); return
     which = {"all": ("base", "ev"), "base": ("base",), "events": ("base", "ev")}[a.part]
     secs = [s for s in plan(which) if a.only.lower() in f"{s['kname']} {s['cname']} {s['dname']}".lower()]
     page = 4; toc = []
@@ -366,6 +449,8 @@ def main():
                 BG.draw_sources(fig, s["E"], s["S"][part * PER_PAGE:(part + 1) * PER_PAGE], 0.902, 0.045)
                 pdf.savefig(fig, dpi=DPI); plt.close(fig); n += 1
                 print(f"page {page}: {s['kname']} / {s['cname']} / {s['dname']} ({time.time() - t0:.0f}s)", flush=True)
+        if a.part == "all":
+            limitations_page(pdf, max([s["first"] + s["pages"] for s in secs if s["pages"]] + [4])); n += 1
     print(f"{out}: {n} pages")
 
 
