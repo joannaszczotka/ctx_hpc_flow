@@ -31,7 +31,9 @@ files are not touched): stimulus-free windows of IS and D, stimulus trials of "A
     TQDM_DISABLE=1 NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=6 OMP_NUM_THREADS=2 setsid nohup nice -n 19 ionice -c3 \\
         outputs/bin/ctxflow_allpairs -B scripts/all_pairs.py --workers 16 > outputs/all_pairs/run.log 2>&1 < /dev/null &
 (OPENBLAS_NUM_THREADS caps each worker's BLAS pool; sessions use 2 threads, those above BIG_UNITS units BIG_THREADS.)
-Other jitter windows: CTXFLOW_ALLPAIRS_LS=50 (comma-separated, from 25 / 50 / 100 / 200) computes only those, into
+CTXFLOW_ALLPAIRS_SIDE=pos keeps only the positive lags of the kernel (unit j after unit i), into outputs/all_pairs_pos/; with the main
+d_L it splits every weight into its two sides (before = after - d), so a directional asymmetry can be told apart as an excess after
+(a peak) or a deficit before (a trough). Other jitter windows: CTXFLOW_ALLPAIRS_LS=50 (comma-separated, from 25 / 50 / 100 / 200) computes only those, into
 outputs/all_pairs_j50/ (keys {free,stim}_d50); the main files are not touched.
 """
 import argparse, json, os, sys, time, traceback
@@ -53,7 +55,8 @@ T, MIN_TR, BLK = 1000, 5, 4
 BIG_UNITS, BIG_THREADS = 1000, 6                                         # sessions above BIG_UNITS units
 MASK_STIMS = {"click", "puff", "fast_isi_click"}
 MASK_MS = (195, 220)
-OUT = ROOT / "outputs" / ("all_pairs" if not _LS_ENV else "all_pairs_j" + _LS_ENV.replace(",", "_"))
+_SIDE = os.environ.get("CTXFLOW_ALLPAIRS_SIDE", "")                    # "pos": positive lags only (the part after unit i)
+OUT = ROOT / "outputs" / (("all_pairs" if not _LS_ENV else "all_pairs_j" + _LS_ENV.replace(",", "_")) + (f"_{_SIDE}" if _SIDE else ""))
 OUT_SUPP = OUT / "arousal_is_d"
 CACHE, CACHE2 = ROOT / "outputs" / "cache", ROOT / "outputs" / "cache_extra"
 
@@ -66,7 +69,8 @@ def _kernel(W):
     k = np.zeros(NFFT)
     for lag in range(1, W + 1):
         k[lag] = 1.0 / (T - lag)                                         # positive lag: j after i
-        k[NFFT - lag] = -1.0 / (T - lag)
+        if _SIDE != "pos":
+            k[NFFT - lag] = -1.0 / (T - lag)
     return np.fft.rfft(k)
 
 
