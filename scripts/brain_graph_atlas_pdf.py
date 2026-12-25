@@ -28,7 +28,7 @@ import brain_graph_atlas as BG                                            # noqa
 OUT = BG.OUT / "brain_graph_atlas" / "brain_graph_atlas.pdf"
 MIN_MICE, MIN_EDGES, MAX_SEEDS, PER_PAGE, DPI = 1, 10, 20, 2, 220
 PAGE = (8.5, 11.0)
-KINDS = [("slow", "events_slow", "200 ms jitter"), ("fast", "events_fast", "25 ms jitter")]
+KINDS = [("slow", "events_slow", "200 ms jitter"), ("mid", "events_mid", "100 ms jitter"), ("fast", "events_fast", "25 ms jitter")]
 RULE = "top1"
 CONDS = [("base", "free", "Spontaneous"), ("base", "flash", "Flash"), ("base", "click", "Click"), ("base", "puff", "Puff"),
          ("ev", "events", "Endogenous events"), ("ev", "events_ctrl", "Random moments matched to the endogenous events"),
@@ -55,10 +55,12 @@ BODY = [
     ("p", f"Every region with at least {MIN_EDGES} connections to other regions in every state, up to {MAX_SEEDS} per division, "
           "ordered by number of mice. Positions within a region are schematic (random points inside the Allen region); region names "
           "follow the Allen atlas."),
-    ("h", "Two timescales"),
+    ("h", "Three timescales"),
     ("p", "Jitter correction removes any co-modulation slower than the jitter window and keeps only finer spike timing."),
     ("b", "**200 ms jitter:** removes slow shared rate changes and state-level fluctuations; keeps lead–lag up to ±100 ms. Our "
           "extension, for the slower interactions between distant regions."),
+    ("b", "**100 ms jitter:** removes co-modulation slower than about 100 ms; keeps lead–lag up to ±50 ms. The middle rung between the "
+          "two."),
     ("b", "**25 ms jitter:** also removes slow oscillations, up/down transitions and theta-scale co-modulation; keeps timing within "
           "±13 ms. This is Jia et al.'s original setting. It targets fast, near-monosynaptic interactions between nearby units. Our "
           "probes span distant regions, where interactions can take longer than this window, so it may miss them; we include it "

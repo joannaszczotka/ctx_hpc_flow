@@ -90,7 +90,8 @@ def region_mesh(regs):
 
 
 EDGE_DIR = {"slow": "slow_edges", "fast": "fast_edges", "events_slow": "event_edges_L200", "events_fast": "event_edges_L25",
-            "slow_jia": "slow_edges_jia", "fast_jia": "fast_edges_jia", "events_slow_jia": "event_edges_jia_L200", "events_fast_jia": "event_edges_jia_L25"}
+            "slow_jia": "slow_edges_jia", "fast_jia": "fast_edges_jia", "events_slow_jia": "event_edges_jia_L200", "events_fast_jia": "event_edges_jia_L25",
+            "mid": "mid_edges", "mid_jia": "mid_edges_jia"}
 
 
 def edge_set(kind="slow", cond="free"):
