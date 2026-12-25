@@ -13,7 +13,8 @@ Leader = the unit that fires first (weight sign). Files: <session>_edges.parquet
 and follower unit index, probe, region, division, cortical layer, |weight|), <session>_tested.parquet (tested pairs per condition and
 unordered region pair) and <session>_counts.parquet (connections per condition). Timescale from the environment: CTXFLOW_EDGE_L=25
 (default, Jia et al.'s 25 ms jitter, weight over +-13 ms), 100 (100 ms jitter, +-50 ms, from outputs/all_pairs_j100/, into
-outputs/mid_edges/) or 200 (200 ms jitter, +-100 ms). Process name ctxflow_fastedge:
+outputs/mid_edges/) or 200 (200 ms jitter, +-100 ms). CTXFLOW_EDGE_SRC=events: the persistent endogenous events as condition "event"
+(1 s after onset, from outputs/all_pairs_events/), into outputs/event_<fast|mid|slow>_edges[_jia]/. Process name ctxflow_fastedge:
     NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 outputs/bin/ctxflow_fastedge -B \\
         scripts/fast_edges.py --workers 8 > outputs/fast_edges/run.log 2>&1
 """
@@ -28,8 +29,9 @@ sys.path.insert(0, str(ROOT))
 from flowccg.jitter_ccg import WEIGHT_WIN                                 # noqa: E402
 L = int(os.environ.get("CTXFLOW_EDGE_L", "25"))
 RULE = os.environ.get("CTXFLOW_EDGE_RULE", "top1")
-RUN = ROOT / "outputs" / ("all_pairs_j100" if L == 100 else "all_pairs")                       # 100 ms: its own pair-term pass
-OUT = ROOT / "outputs" / ({25: "fast_edges", 100: "mid_edges", 200: "slow_edges"}[L] + ("_jia" if RULE == "jia" else ""))
+EVENTS = os.environ.get("CTXFLOW_EDGE_SRC", "") == "events"                # persistent endogenous events as a stimulus-style condition
+RUN = ROOT / "outputs" / ("all_pairs_events" if EVENTS else ("all_pairs_j100" if L == 100 else "all_pairs"))   # 100 ms: its own pass
+OUT = ROOT / "outputs" / (("event_" if EVENTS else "") + {25: "fast_edges", 100: "mid_edges", 200: "slow_edges"}[L] + ("_jia" if RULE == "jia" else ""))
 ATLAS = Path.home() / ".brainglobe" / "allen_mouse_25um_v1.2"
 STATES, MIN_HZ, TOP_PCT, JIA_HZ, JIA_THR = ["W", "N", "R"], 0.5, 1.0, 2.0, 1e-6
 DIV = ["Isocortex", "OLF", "HPF", "CTXsp", "STR", "PAL", "TH", "HY", "MB", "P", "MY", "CB"]
@@ -92,12 +94,12 @@ def one_session(f):
         z = np.load(f); U = labels(z); n = len(U); ia, ib = np.triu_indices(n, 1)
         rng = np.random.default_rng(zlib.crc32(stem.encode()))
         conds = []
-        fs = z["free_state"]
+        fs = z["free_state"].astype(str)
         for st in STATES:
             sel = np.flatnonzero(fs == st)
             if sel.size >= 4: conds.append(("free", st, sel))
         if "stim_state" in z.files and len(z["stim_state"]):
-            for m in ("click", "flash", "puff"):
+            for m in ("click", "flash", "puff", "event"):
                 for st in STATES:
                     sel = np.flatnonzero((z["stim_state"] == st) & (z["stim_stimulus"] == m))
                     if sel.size >= 4: conds.append((m, st, sel))

@@ -33,7 +33,10 @@ files are not touched): stimulus-free windows of IS and D, stimulus trials of "A
 (OPENBLAS_NUM_THREADS caps each worker's BLAS pool; sessions use 2 threads, those above BIG_UNITS units BIG_THREADS.)
 CTXFLOW_ALLPAIRS_SIDE=pos keeps only the positive lags of the kernel (unit j after unit i), into outputs/all_pairs_pos/; with the main
 d_L it splits every weight into its two sides (before = after - d), so a directional asymmetry can be told apart as an excess after
-(a peak) or a deficit before (a trough). Other jitter windows: CTXFLOW_ALLPAIRS_LS=50 (comma-separated, from 25 / 50 / 100 / 200) computes only those, into
+(a peak) or a deficit before (a trough). CTXFLOW_ALLPAIRS_EVENTS=1: no stimulus-free windows; the persistent endogenous events (outputs/persistent_events/) take the stimuli's
+place as condition "event" per state (onsets merged within 0.2 s across populations, inside stimulus-free stretches, >= 1 s apart),
+1 s trials from the onset, into outputs/all_pairs_events/ (with CTXFLOW_ALLPAIRS_LS, e.g. 25,100,200, the jitter windows).
+Other jitter windows: CTXFLOW_ALLPAIRS_LS=50 (comma-separated, from 25 / 50 / 100 / 200) computes only those, into
 outputs/all_pairs_j50/ (keys {free,stim}_d50); the main files are not touched.
 """
 import argparse, json, os, sys, time, traceback
@@ -56,7 +59,10 @@ BIG_UNITS, BIG_THREADS = 1000, 6                                         # sessi
 MASK_STIMS = {"click", "puff", "fast_isi_click"}
 MASK_MS = (195, 220)
 _SIDE = os.environ.get("CTXFLOW_ALLPAIRS_SIDE", "")                    # "pos": positive lags only (the part after unit i)
-OUT = ROOT / "outputs" / (("all_pairs" if not _LS_ENV else "all_pairs_j" + _LS_ENV.replace(",", "_")) + (f"_{_SIDE}" if _SIDE else ""))
+_EVENTS = os.environ.get("CTXFLOW_ALLPAIRS_EVENTS", "") == "1"           # persistent endogenous events as a stimulus-style condition
+EV_MERGE, EV_MIN_TR = 0.2, 5
+OUT = ROOT / "outputs" / (("all_pairs_events" if _EVENTS else ("all_pairs" if not _LS_ENV else "all_pairs_j" + _LS_ENV.replace(",", "_")))
+                          + (f"_{_SIDE}" if _SIDE else ""))
 OUT_SUPP = OUT / "arousal_is_d"
 CACHE, CACHE2 = ROOT / "outputs" / "cache", ROOT / "outputs" / "cache_extra"
 
@@ -136,6 +142,33 @@ def _re_inner(U, V):
     return Ur @ Vr.T
 
 
+def event_onsets(s, e, ti):
+    """Per state: persistent-event onsets of all populations (outputs/persistent_events/), onsets within EV_MERGE s merged (the earliest,
+    the largest peak), kept when [onset, onset + T) lies inside the state's stimulus-free stretches, thinned to >= T apart (largest
+    peak first) so that trials do not overlap."""
+    f = ROOT / "outputs" / "persistent_events" / f"{s}_{e}.parquet"
+    if not f.exists():
+        return {}
+    P = pd.read_parquet(f); P = P[P.kind == "event"]; out = {}
+    for st in STATES:
+        d = P[P.state == st].sort_values("onset"); lo, hi = D.state_windows(ti, st)
+        if not len(d) or not len(lo):
+            continue
+        t, pk = [], []
+        for x, p_ in zip(d.onset.to_numpy(), d.peak.to_numpy()):
+            if t and x - t[-1] < EV_MERGE: pk[-1] = max(pk[-1], p_)
+            else: t.append(x); pk.append(p_)
+        t, pk = np.array(t), np.array(pk); w = np.searchsorted(lo, t, side="right") - 1
+        ok = (w >= 0) & (t + T / 1000 <= hi[np.clip(w, 0, len(hi) - 1)]); t, pk = t[ok], pk[ok]
+        keep, taken = [], []
+        for i in np.argsort(-pk, kind="stable"):
+            if not taken or np.min(np.abs(np.array(taken) - t[i])) >= T / 1000:
+                keep.append(i); taken.append(t[i])
+        if len(keep) >= EV_MIN_TR:
+            out[st] = np.sort(t[keep])
+    return out
+
+
 def one_session(s, e, probes, supp=False):
     t0 = time.time()
     free_states, stim_states, out = (SUPP_FREE, SUPP_STIM, OUT_SUPP) if supp else (STATES, STATES, OUT)
@@ -162,7 +195,7 @@ def one_session(s, e, probes, supp=False):
         res = {f"units_{k}": np.array([r[k] for r in urows]) for k in urows[0]}
         # ---- stimulus-free windows -------------------------------------------------------------------------
         acc = {**{f"d{L}": [] for L in LS}, "spk": [], "ntr": [], "state": []}
-        for st in free_states:
+        for st in ([] if _EVENTS else free_states):
             lo, hi = D.state_windows(ti, st)
             blocks = [D.pseudo_trials([l], [h]) for l, h in zip(lo, hi)]
             blocks = [b for b in blocks if b.size]
@@ -178,11 +211,16 @@ def one_session(s, e, probes, supp=False):
                 acc["ntr"].append(b.size); acc["state"].append(st)
             del Xall
         for k, v in acc.items():
-            res[f"free_{k}"] = np.array(v)
+            res[f"free_{k}"] = np.array(v) if len(v) else (np.zeros((0, len(iu[0])), np.float32) if k.startswith("d") else np.zeros(0))
         # ---- stimulus trials ----------------------------------------------------------------------------------
         tis = ti[ti.state.isin(stim_states)].sort_values("ephys_time").reset_index(drop=True)
         n_cond = tis.groupby(["state", "stimulus"]).size()
         conds = [(st, stim) for (st, stim), n in n_cond.items() if n >= MIN_TR]
+        if _EVENTS:                                                         # the events take the stimuli's place
+            EVT = event_onsets(s, e, ti); conds = [(st, "event") for st in EVT]
+            tis = pd.DataFrame(dict(state=[st for st in EVT for _ in EVT[st]], stimulus="event", ephys_time=np.concatenate(list(EVT.values())) if EVT else []))
+            if not conds:
+                return s, e, "no state with enough events", None
         acc = {**{f"d{L}": [] for L in LS}, "spk": [], "ntr": [], "state": [], "stimulus": []}
         for st, stim in conds:
             tr = tis[(tis.state == st) & (tis.stimulus == stim)].ephys_time.to_numpy(float)
