@@ -88,7 +88,7 @@ CONN = {"top1": "For every pair of units we compute the directed, jitter-correct
 class Flow:
     """Two-column rich text (**bold** runs, bullets with a hanging indent, heads) measured with the figure's renderer."""
 
-    def __init__(self, fig, cols, y_top, y_bot, size=8.6, lead=1.42):
+    def __init__(self, fig, cols, y_top, y_bot, size=8.3, lead=1.38):
         self.f, self.cols, self.ci, self.y, self.yt, self.yb, self.size = fig, cols, 0, y_top, y_top, y_bot, size
         self.r = fig.canvas.get_renderer(); self.W = fig.bbox.width; self.lh = size * lead / 72 / fig.get_figheight(); self._m = {}
 
