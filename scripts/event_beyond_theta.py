@@ -1,6 +1,6 @@
 """Which regions rise before persistent endogenous events beyond what the hippocampal theta change predicts? Wake and REM.
 
-Events: the isolated events of `scripts/event_slow_ramps.py` (merged within 200 ms, nothing in the 2 s before, [onset - 2 s, onset + 0.5 s]
+Events: the isolated events of `scripts/event_slow_ramps.py` (merged within 200 ms, nothing in the 4 s before, [onset - 2 s, onset + 0.5 s]
 in stimulus-free stretches); per event the theta-amplitude and theta-frequency changes of `scripts/event_theta_ramp.py` (hippocampal
 scoring channel; each window against the event's own BASE). Per region (>= MIN_UNITS units >= MIN_HZ around the events): the region's
 summed spikes in each window of WINS minus in BASE, per event, relative to its mean baseline count. Per session, region, state and window:

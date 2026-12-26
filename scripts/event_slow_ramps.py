@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 from flowccg import data as D                                             # noqa: E402
 
 PE, RUN, FE, OUT = (ROOT / "outputs" / x for x in ("persistent_events", "all_pairs", "fast_edges", "event_slow_ramps"))
-MERGE_MS, ISO_MS, MIN_EVENTS, MIN_HZ, MIN_UNITS = 200, 2000, 10, 0.5, 3
+MERGE_MS, ISO_MS, MIN_EVENTS, MIN_HZ, MIN_UNITS = 200, 4000, 10, 0.5, 3
 BASE = (-2000, -1500); WINS = {"1.5-1.0 s": (-1500, -1000), "1.0-0.5 s": (-1000, -500), "0.5-0 s": (-500, 0)}
 ALIAS = {"Subi": "SUB", "Subic": "SUB", "Subicular": "SUB"}
 DIVS_OK = ("Isocortex", "OLF", "HPF", "CTXsp", "STR", "PAL", "TH", "HY", "MB", "P", "MY", "CB")
@@ -35,7 +35,7 @@ def onsets(P, st, lo, hi):
         if not keep or x - keep[-1] >= MERGE_MS / 1000: keep.append(x)
     t = np.array(keep)
     if not len(t): return t
-    prev = np.r_[-np.inf, t[:-1]]; iso = (t - prev) >= ISO_MS / 1000                  # nothing in the 2 s before
+    prev = np.r_[-np.inf, t[:-1]]; iso = (t - prev) >= ISO_MS / 1000                  # nothing in the ISO_MS before
     w = np.searchsorted(lo, t - 2.0, side="right") - 1
     ok = iso & (w >= 0) & (t + 0.5 <= hi[np.clip(w, 0, len(hi) - 1)])
     return t[ok]

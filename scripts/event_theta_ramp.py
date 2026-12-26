@@ -1,6 +1,6 @@
 """Is the slow hippocampal ramp before persistent endogenous events a theta state change? Wake and REM.
 
-Events: the isolated events of `scripts/event_slow_ramps.py` (same onsets function: merged within 200 ms, nothing in the 2 s before,
+Events: the isolated events of `scripts/event_slow_ramps.py` (same onsets function: merged within 200 ms, nothing in the 4 s before,
 [onset - 2 s, onset + 0.5 s] in stimulus-free stretches). Theta reference: the session's hippocampal scoring channel (flowccg.theta.load_hc,
 100 Hz). Per event, over -2000..+500 ms: theta amplitude (5-10 Hz analytic envelope), delta amplitude (1-4 Hz) and instantaneous theta
 frequency (phase derivative, smoothed over 100 ms); each window of WINS against the event's own BASE. CA1 (and DG): the units' summed spikes
