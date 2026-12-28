@@ -91,13 +91,13 @@ def region_mesh(regs):
 
 EDGE_DIR = {"slow": "slow_edges", "fast": "fast_edges", "events_slow": "event_edges_L200", "events_fast": "event_edges_L25",
             "slow_jia": "slow_edges_jia", "fast_jia": "fast_edges_jia", "events_slow_jia": "event_edges_jia_L200", "events_fast_jia": "event_edges_jia_L25",
-            "mid": "mid_edges", "mid_jia": "mid_edges_jia"}
+            "mid": "mid_edges", "mid_jia": "mid_edges_jia", "events_mid": "event_edges_L100", "events_mid_jia": "event_edges_jia_L100"}
 
 
 def edge_set(kind="slow", cond="free"):
     """Connections of one timescale ('slow' 200 ms, 'fast' 25 ms; 'events_slow' / 'events_fast' for the event-aligned connections of
-    `scripts/endogenous_pair_edges.py`) and condition ('free', 'flash', 'click', 'puff'; 'events', 'events_ctrl', 'events_persist',
-    'events_persist_ctrl'): per session the strongest n of each state, n = the session's smallest state's count; between units of different
+    `scripts/persistent_event_edges.py`) and condition ('free', 'flash', 'click', 'puff'; 'events', 'events_ctrl' for the persistent
+    endogenous events and their matched random onsets): per session the strongest n of each state, n = the session's smallest state's count; between units of different
     regions, labelled divisions only. Kinds ending in '_jia' (Jia et al.'s rule on equal data per state) keep every connection."""
     BU, PA, key = units(); rows = []
     for s in BU.session.unique():

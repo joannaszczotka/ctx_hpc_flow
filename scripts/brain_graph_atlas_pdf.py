@@ -2,8 +2,8 @@
 division, two source regions per page (`scripts/brain_graph_atlas.py`: each source as a row of 3D seed maps over a row of circles, one
 column per state).
 
-Order: spontaneous, flash, click, puff at 200 ms jitter, then at 25 ms; then endogenous events, their matched random moments, persistent
-endogenous events and theirs at 200 ms, then at 25 ms; within each, cortex, thalamus, hippocampus, midbrain. --part base / events draws
+Order: spontaneous, flash, click, puff at 200 ms jitter, then at 100 ms, then at 25 ms; then persistent endogenous events and their matched
+random moments at 200, 100 and 25 ms; within each, cortex, thalamus, hippocampus, midbrain. --part base / events draws
 one part (pages numbered as in the whole), --front the cover, explanation and contents; pdfunite joins them. Sources: regions of the division with >= MIN_EDGES
 connections to other regions in every state (recorded in >= MIN_MICE mice), at most MAX_SEEDS per division, most mice first.
 Output (git-ignored): outputs/brain_graph_atlas/brain_graph_atlas.pdf
@@ -31,8 +31,7 @@ PAGE = (8.5, 11.0)
 KINDS = [("slow", "events_slow", "200 ms jitter"), ("mid", "events_mid", "100 ms jitter"), ("fast", "events_fast", "25 ms jitter")]
 RULE = "top1"
 CONDS = [("base", "free", "Spontaneous"), ("base", "flash", "Flash"), ("base", "click", "Click"), ("base", "puff", "Puff"),
-         ("ev", "events", "Endogenous events"), ("ev", "events_ctrl", "Random moments matched to the endogenous events"),
-         ("ev", "events_persist", "Persistent endogenous events"), ("ev", "events_persist_ctrl", "Random moments matched to the persistent events")]
+         ("ev", "events", "Persistent endogenous events"), ("ev", "events_ctrl", "Random moments matched to the persistent events")]
 DIVS = [("Isocortex", "Cortex"), ("TH", "Thalamus"), ("HPF", "Hippocampus"), ("MB", "Midbrain")]
 SUB = "Who drives whom across the mouse brain in wake, NREM and REM sleep"
 TAG = "Directed spike-timing connections between simultaneously recorded single units  ·  all mice in one Allen atlas space"
@@ -68,11 +67,10 @@ BODY = [
     ("h", "Conditions"),
     ("b", "**Spontaneous:** the stimulus-free periods of each state."),
     ("b", "**Flash, Click, Puff:** the 1 s after each stimulus, each modality separately."),
-    ("b", "**Endogenous events:** co-activation peaks of a cortical population (all units of one area on one probe) above chance, "
-          "taken only from stimulus-free periods; ±200 ms around each peak."),
-    ("b", "**Persistent events:** the endogenous events whose population pattern lasts longer than the median event of their "
-          "population and state (cosine retention 100–300 ms after the peak)."),
-    ("b", "**Matched random moments:** the same number of moments from the same stimulus-free periods; the baseline for each event set."),
+    ("b", "**Persistent endogenous events:** a cortical population (all units of one area on one probe, at least 8) above a shuffle "
+          "threshold for at least 200 ms, taken only from stimulus-free periods (in NREM, within UP states); onsets of all populations "
+          "of a session merged; from 200 ms before to 400 ms after each onset."),
+    ("b", "**Matched random moments:** the same number of onsets drawn from the same stimulus-free periods; the baseline for the events."),
 ]
 INK, MUTE, HAIR = "#1a1a1a", "0.42", "0.78"
 CONN = {"top1": "For every pair of units we compute the directed, jitter-corrected cross-correlogram of Jia et al. (2022) and its "
@@ -383,7 +381,7 @@ def footer(fig, page):
 
 def plan(which=("base", "ev")):
     """Sections and their sources, before drawing, so the contents page can give page numbers. Spontaneous and stimulus sections first
-    (both timescales), then the event sections (both timescales)."""
+    (every timescale), then the event sections (every timescale)."""
     secs = []
     for typ_ in ("base", "ev"):
         for base, ev, kname in KINDS:
