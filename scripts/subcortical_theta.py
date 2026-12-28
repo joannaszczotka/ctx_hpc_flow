@@ -133,9 +133,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
-    os.environ["DISCO_COHORT"] = "standard"
-    sys.path.insert(0, str(ROOT.parent / "manuscript" / "Disconnection" / "code"))
-    import cohort
+    from flowccg import cohort
     import pyarrow.parquet as pq
     sess = {}
     for f in sorted(D.PSTH_DIR.glob("*_perCL_avg.parquet")):

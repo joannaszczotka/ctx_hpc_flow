@@ -6,7 +6,8 @@ This repository measures directed coupling between simultaneously recorded singl
 
 - **Clone** with the submodule: `git clone --recurse-submodules <repository URL>` (after a plain clone, run `git submodule update --init`).
 - **Python 3.11** (the process pools use `max_tasks_per_child`). No environment file is tracked; install numpy, pandas, scipy, scikit-learn, pyarrow, xarray, zarr, matplotlib, networkx, numba, statsmodels, scikit-image, tifffile, threadpoolctl and pypdf, plus plotly for some notebooks.
-- **Lab code.** `wisc_ecephys_tools` and `ecephys` load spike sortings and their unit properties (curation labels, waveform and quality metrics) in `flowccg/data.py`, `all_pairs.py`, `cell_type_flow.py`, `mono_pairs.py` and `unit_qc.py`. The standard cohort comes from `code/cohort.py` of the Disconnection manuscript repository, expected at `../manuscript/Disconnection/code` relative to the repo root (`cohort_population_ccg.py` also accepts `DISCO_CODE`). `reliability_responders.py` and `responder_states.py` read that repository's responder table.
+- **Lab code.** `wisc_ecephys_tools` and `ecephys` are needed only to re-read spike sortings and their unit properties (curation labels, waveform and quality metrics), in `flowccg/data.py`, `all_pairs.py`, `cell_type_flow.py`, `mono_pairs.py` and `unit_qc.py`. Scripts read the spike caches in `outputs/` first.
+- **Self-contained.** The standard cohort is listed in `flowccg/cohort.py`, and the wake responder table read by `reliability_responders.py` and `responder_states.py` is in `outputs/responders/`. Every notebook and script runs from this repository, `outputs/` and the data root; the scripts that read LFP (theta, ripples, P-waves, cortical LFP at endogenous events) also need the LFP root.
 - **Data.** `DISCOFLOW_DATA_ROOT` points at the data root: the curated per-probe unit tables (`disco-per-cl/psths/<subject>_<experiment>_<probe>_perCL_avg.parquet`) and one `<experiment>/<subject>/trial_info.csv` per session (one row per stimulus: time, stimulus, scored state). `DISCOFLOW_NOBAK` points at the LFP root (`<experiment>/<subject>/scoring_lfp.zarr` and `<probe>.lf.zarr`). Both default to the lab's shared mounts; `bert_pons_signal.py`, `bert_pwaves.py` (also used by `pwave_examples.py`) and `endogenous_lfp_local.py` set the LFP root in the code. Allen divisions, layers and atlas positions come from the Allen CCFv3 25 µm atlas files in `~/.brainglobe/allen_mouse_25um_v1.2` (`structures.csv`, `annotation.tiff`), which are read directly.
 - **Outputs.** `outputs/` is git-ignored, as are data files (`*.npz`, `*.parquet`, `*.pdf`, `*.png`, ...). Some of its folders, such as `outputs/all_pairs/` and `outputs/all_pairs_j50/`, are links to a shared data volume. Spike times are cached per probe in `outputs/cache/` (cohort runs) and `outputs/cache_extra/` (later runs); scripts read the cache first and fall back to the sorting loader.
 - **Running.** Run everything from the repo root: `python scripts/<name>.py`. Each script's docstring holds its arguments, environment variables, inputs, outputs and, for most scripts, the exact run line. Most scripts take `--workers` and skip sessions that already have outputs, so runs resume.
@@ -23,7 +24,7 @@ NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=2 nice -n 19 ionice -c3 \
 
 | Folder | Contents |
 |---|---|
-| `flowccg/` | Shared library: the estimator, data loading, population CCGs, module clustering, ripples, theta, UP states |
+| `flowccg/` | Shared library: the estimator, data loading, the standard cohort, population CCGs, module clustering, ripples, theta, UP states |
 | `scripts/` | Analysis scripts; each writes `outputs/<folder>/`, and several also serve as helper modules for others |
 | `notebooks/` | Figures and summaries built from `outputs/`, tracked with their stored outputs |
 | `checks/` | Tests of the estimator against the upstream code and against a brute-force recomputation |
@@ -162,7 +163,7 @@ Folders named `all_pairs*` hold every unit pair with no connection rule; folders
 | `pattern_dwell.py` | Hold curves, dwell times and update rates of stimulus-free patterns against shifted controls and the wake evoked response (`CTXFLOW_DWELL_POP` restricts to one division); also helper; shown in `key_findings.ipynb` | `pattern_dwell/`, `pattern_dwell_<division>/` |
 | `pattern_peaks.py` | Persistence of the population pattern at spontaneous rate peaks, with matched peak counts and shuffled controls (`CTXFLOW_PEAKS_POP` restricts to one division); also helper; shown in `key_findings.ipynb` | `pattern_peaks/`, `pattern_peaks_<division>/` |
 | `peak_drivers.py` | Peri-peak profiles and half-rise latencies of held-out divisions around spontaneous cortical rate peaks detected from half of the cortical units; also helper | `peak_drivers/` |
-| `spont_cosine.py` | Cosine retention of cortical population vectors around spontaneous co-activation peaks per region-probe cell and condition, following the manuscript's `build_cosine`; also helper; shown in `key_findings.ipynb` | `spont_cosine/` |
+| `spont_cosine.py` | Cosine retention of cortical population vectors around spontaneous co-activation peaks per region-probe cell and condition, following the manuscript's cosine-retention method; also helper; shown in `key_findings.ipynb` | `spont_cosine/` |
 | `evoked_template_match.py` | Wake evoked population templates matched by cosine to stimulus-free population vectors in W, NREM UP states and REM | `evoked_template_match/` |
 | `dropout_qc.py` | Check: windows in which one probe's whole population falls silent, and whether other probes are silent at the same time | `dropout_qc/` |
 | `update_measure_validation.py` | Check: candidate pattern-persistence measures on synthetic populations with discrete, drifting or no pattern updating | `update_measure_validation/` |
@@ -275,6 +276,7 @@ Notebooks read the script outputs and are tracked with their stored outputs. Run
 |---|---|
 | `flowccg/__init__.py` | Empty package marker |
 | `flowccg/jitter_ccg.py` | Jia et al.'s jitter-corrected CCG and directed weight, vectorized over all pairs of two unit groups: `jitter_expectation`, `WEIGHT_WIN`, `directed_weight`, chunked and multi-window accumulators |
+| `flowccg/cohort.py` | The standard cohort: the 204 probes (47 sessions, 28 animals) that the cohort-level scripts start from, and `in_cohort()` |
 | `flowccg/data.py` | Curated units, spike times (lab sorting loader), trial tables, stimulus-free same-state windows, 1 s pseudo-trials, binning, cortex and hippocampus groups |
 | `flowccg/population.py` | Raw and PSTH-jitter CCG sums of two summed population trains per block (`block_ccgs`), and the normalized corrected CCG over chosen blocks (`corrected`) |
 | `flowccg/modules.py` | Port of Jia et al.'s module clustering (`jia_clusters`; `fast=True` stops k-means at convergence) |

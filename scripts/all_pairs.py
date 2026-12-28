@@ -257,9 +257,7 @@ def main():
     ap.add_argument("--supp", action="store_true", help="arousal / IS / D pass into outputs/all_pairs/arousal_is_d/")
     a = ap.parse_args()
     out = OUT_SUPP if a.supp else OUT
-    os.environ["DISCO_COHORT"] = "standard"
-    sys.path.insert(0, str(ROOT.parent / "manuscript" / "Disconnection" / "code"))
-    import cohort
+    from flowccg import cohort
     sess = {}
     for f in sorted(D.PSTH_DIR.glob("*_perCL_avg.parquet")):
         sep = f.name.replace("_perCL_avg.parquet", "")

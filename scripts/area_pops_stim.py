@@ -142,9 +142,7 @@ def main():
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--only", nargs="*", default=None)
     a = ap.parse_args()
-    os.environ["DISCO_COHORT"] = "standard"
-    sys.path.insert(0, str(ROOT.parent / "manuscript" / "Disconnection" / "code"))
-    import cohort
+    from flowccg import cohort
     sess = {}
     for f in sorted(D.PSTH_DIR.glob("*_perCL_avg.parquet")):
         sep = f.name.replace("_perCL_avg.parquet", "")

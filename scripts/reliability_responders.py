@@ -1,6 +1,6 @@
 """Split-half reliability of directed weights vs distance, for co-responsive vs non-responsive pairs, evoked vs spontaneous (wake).
 
-Responders: excitatory responders per stimulus type in wake from the Disconnection responder table (artifact-masked variant:
+Responders: excitatory responders per stimulus type in wake from the responder table in outputs/responders/ (artifact-masked:
 5 ms bins 0-250 ms vs 1 s pre-stimulus baseline, Mann-Whitney, BH-FDR, run-length filter). Per session and stimulus type
 (click, flash, puff; never pooled), units >= MIN_HZ in both halves; pair class = both units responders / neither / one.
 Evoked: wake trials of the stimulus (scripts/all_pairs.py blocks of 4 trials), halves = alternate blocks. Spontaneous: stimulus-
@@ -22,7 +22,7 @@ from flowccg.jitter_ccg import WEIGHT_WIN                                  # noq
 from stim_modules import take_windows                                     # noqa: E402
 
 RUN, OUT = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "reliability_responders"
-RESP = Path("/Users/szczotka@ad.wisc.edu/projects/ece2/discoflow/analysis/manuscript/Disconnection/data/processed/artifact_masked/df_responders.parquet")
+RESP = ROOT / "outputs" / "responders" / "df_responders.parquet"
 MIN_HZ, EDGES = 0.5, [0, 100, 200, 400, 800, 1600, 4000]
 
 

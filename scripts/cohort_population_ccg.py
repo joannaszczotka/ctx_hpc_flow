@@ -1,9 +1,8 @@
 """Cohort run: cortex x hippocampus POPULATION jitter-corrected CCGs, every eligible probe.
 
 Eligible probe: >= 5 cortical and >= 5 hippocampal units in its per-probe PSTH parquet (the
-curated unit set), animal in the `standard` cohort of the DisconFlow paper (cohort.py of
-the manuscript repo: 28 animals on the standard 12-18 s stimulus schedule; the fast-ISI
-animals have no stimulus-free gaps anyway).
+curated unit set), probe in the standard cohort (flowccg/cohort.py: 28 animals on the standard 12-18 s stimulus
+schedule; the fast-ISI animals have no stimulus-free gaps anyway).
 
 Per probe and state (W, N, R): stimulus-free windows between consecutive same-state
 stimuli, 1 s pseudo-trials (flowccg.data), populations = summed spike trains:
@@ -36,7 +35,6 @@ sys.path.insert(0, str(ROOT))
 from flowccg import data as D                                   # noqa: E402
 from flowccg.population import block_ccgs                       # noqa: E402
 
-DISCO_CODE = Path(os.environ.get("DISCO_CODE", ROOT.parent / "manuscript" / "Disconnection" / "code"))
 STATES = ["W", "N", "R"]
 LS = (25, 50, 100, 200)
 KEEP_MS = 200
@@ -56,9 +54,7 @@ def log(m):
 
 def eligible_probes():
     """[(sep, n_ctx, n_hpc)] for standard-cohort probes with >= MIN_GROUP of each."""
-    os.environ["DISCO_COHORT"] = "standard"
-    sys.path.insert(0, str(DISCO_CODE))
-    import cohort                                                # manuscript repo, one definition
+    from flowccg import cohort
     rows = []
     for f in sorted(D.PSTH_DIR.glob("*_perCL_avg.parquet")):
         sep = f.name.replace("_perCL_avg.parquet", "")

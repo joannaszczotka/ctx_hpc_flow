@@ -1,8 +1,8 @@
 """Wake-defined stimulus responders followed across states in stimulus-free activity (fixed unit set).
 
 Timescales 25, 50 and 200 ms jitter (50 ms from outputs/all_pairs_j50/).
-Responders: excitatory responders in WAKE per stimulus type (click, flash, puff; never pooled) from the Disconnection responder
-table (artifact-masked variant). Per session with >= MIN_REM_TR REM trials: units >= MIN_HZ in all three states (the same units
+Responders: excitatory responders in WAKE per stimulus type (click, flash, puff; never pooled) from the responder
+table in outputs/responders/ (artifact-masked). Per session with >= MIN_REM_TR REM trials: units >= MIN_HZ in all three states (the same units
 and pairs in every state); stimulus-free windows of each state, wake and NREM drawn at random to the session's REM trial count.
   reliability  each pair's weight on alternate windows (two halves) per state; Pearson r between halves per distance bin
                (same probe: depth separation; different probes) and pair class (both responders / neither / one);
@@ -29,7 +29,7 @@ from flowccg.jitter_ccg import WEIGHT_WIN                                  # noq
 from skew_structure import planes                                         # noqa: E402
 
 RUN, RUN50, OUT = ROOT / "outputs" / "all_pairs", ROOT / "outputs" / "all_pairs_j50", ROOT / "outputs" / "responder_states"
-RESP = Path("/Users/szczotka@ad.wisc.edu/projects/ece2/discoflow/analysis/manuscript/Disconnection/data/processed/artifact_masked/df_responders.parquet")
+RESP = ROOT / "outputs" / "responders" / "df_responders.parquet"
 STATES, LS, MIN_HZ, MIN_REM_TR, MIN_UNITS, K = ["W", "N", "R"], [25, 50, 200], 0.5, 100, 30, 10
 EDGES = [0, 100, 200, 400, 800, 1600, 4000]
 
